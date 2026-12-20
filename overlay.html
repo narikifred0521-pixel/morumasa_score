@@ -814,7 +814,7 @@ function showSetWin(state) {
   hlTimers.push(setTimeout(() => hl.classList.remove('show'), t0 + slides.length * SLIDE_MS));
 }
 
-// セットを取ったあとの紙芝居：①点差グラフ ②To26/From26 ③上がりの1投（各 SLIDE_MS）
+// セットを取ったあとの紙芝居：①点差グラフ ②To26/From26（各 SLIDE_MS）
 const SLIDE_MS = 4200;
 function buildSetSlides(state, sr, color, gameOver) {
   const scores = sr.scores || [];
@@ -844,8 +844,6 @@ function buildSetSlides(state, sr, color, gameOver) {
   }).join('');
   slides.push(`<div class="hl-story">前半と後半、何投かかった？</div>
     <table><tr><th></th><th>得点</th><th>To26<br><span class="hl-th-sub">0→26点</span></th><th>From26<br><span class="hl-th-sub">26→50点</span></th></tr>${rows}</table>`);
-  const fin = finishLine(state, sr, series);
-  if (fin) slides.push(fin);
   return { head, slides };
 }
 
