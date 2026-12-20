@@ -367,6 +367,9 @@ body.stage-mode .hl { position: absolute; }
 .hl td:first-child { text-align: left; font-size: 30px; padding-left: 30px; white-space: nowrap; }
 .hl td small { font-size: 22px; font-weight: 800; margin-left: 2px; }
 .hl tr.win td:first-child::after { content: ' 🏆'; }
+.hl-chart { padding: 4px 26px 18px; border-top: 2px solid #EEF1F5; }
+.hl-chart svg { display: block; width: 100%; height: auto; }
+.hl-chart text { font-family: inherit; font-weight: 800; }
 
 /* ─── 待機中 ─── */
 .no-game {
@@ -786,7 +789,7 @@ function showSetWin(state) {
   if (!HL_ENABLED) return;
   hl.innerHTML = buildSetHighlight(state, sr, color, gameOver);
   hlTimers.push(setTimeout(() => hl.classList.add('show'), POP_ENABLED ? 2500 : 0));
-  hlTimers.push(setTimeout(() => hl.classList.remove('show'), (POP_ENABLED ? 2500 : 0) + 6500));
+  hlTimers.push(setTimeout(() => hl.classList.remove('show'), (POP_ENABLED ? 2500 : 0) + 9000));
 }
 
 function buildSetHighlight(state, sr, color, gameOver) {
@@ -802,14 +805,12 @@ function buildSetHighlight(state, sr, color, gameOver) {
     const miss = th.filter(h => h.points === 0).length;
     const sum = th.reduce((a, h) => a + (h.points || 0), 0);
     const twelve = th.filter(h => h.points === 12).length;
-    const avg = n ? (sum / n).toFixed(1) : '-';
     const rate = n ? Math.round((n - miss) / n * 100) : '-';
     const c = teamColorOf(state, sc.teamId);
     return `<tr class="${sc.teamId === sr.winnerId ? 'win' : ''}">
       <td style="color:${c}">${esc(sc.teamName || '')}</td>
       <td>${sc.score}<small>点</small></td>
       <td>${n}<small>投</small></td>
-      <td>${avg}</td>
       <td>${rate}<small>${n ? '%' : ''}</small></td>
       <td>${twelve}<small>回</small></td>
     </tr>`;
@@ -821,9 +822,49 @@ function buildSetHighlight(state, sr, color, gameOver) {
       <span class="hl-meta">セット ${wins}${sec ? `　${dur}` : ''}</span>
     </div>
     <table>
-      <tr><th></th><th>得点</th><th>投数</th><th>平均点</th><th>ミスなし</th><th>12点</th></tr>
+      <tr><th></th><th>得点</th><th>投数</th><th>ミスなし</th><th>12点</th></tr>
       ${rows}
-    </table>`;
+    </table>
+    <div class="hl-chart">${buildChaseChart(state, sr)}</div>`;
+}
+
+// 追いかけグラフ：横＝ターン（各チームの何投目）、縦＝合計点。50点の線つき
+function buildChaseChart(state, sr) {
+  const target = state.targetScore || 50;
+  const series = (sr.scores || []).map(sc => {
+    const pts = [0];
+    (sc.throws || []).forEach(h => {
+      const after = h.points === 0 ? h.prevScore : h.burst ? 25 : (h.prevScore || 0) + h.points;
+      pts.push(after);
+    });
+    // 3ミス失格は最後を0点に
+    if (sc.score === 0 && pts.length > 1 && pts[pts.length - 1] !== 0 && sc.teamId !== sr.winnerId) pts.push(0);
+    return { id: sc.teamId, color: teamColorOf(state, sc.teamId), pts, win: sc.teamId === sr.winnerId };
+  });
+  const maxTurn = Math.max(1, ...series.map(s => s.pts.length - 1));
+  const W = 820, H = 280, L = 46, R = 34, T = 34, B = 34;
+  const x = i => L + (W - L - R) * i / maxTurn;
+  const y = v => T + (H - T - B) * (1 - v / target);
+  const grid = [0, 25, 50].map(v => `
+    <line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === target ? '#F2B8A0' : '#EEF1F5'}" stroke-width="${v === target ? 3 : 2}" ${v === target ? 'stroke-dasharray="8 6"' : ''}/>
+    <text x="${L - 10}" y="${y(v) + 7}" font-size="20" fill="#A0AAB6" text-anchor="end">${v}</text>`).join('');
+  const step = maxTurn > 12 ? 2 : 1;
+  const xs = Array.from({ length: maxTurn + 1 }, (_, i) => i).filter(i => i > 0 && i % step === 0)
+    .map(i => `<text x="${x(i)}" y="${H - 8}" font-size="18" fill="#A0AAB6" text-anchor="middle">${i}</text>`).join('');
+  // 負けた側を先に描き、勝った側を上に重ねる
+  const lines = series.slice().sort((a, b) => a.win - b.win).map(s => {
+    const d = s.pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    const dots = s.pts.slice(1).map((v, i) => {
+      const prev = s.pts[i];
+      const isMiss = v === prev;
+      return `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${isMiss ? 6 : 7}" fill="${isMiss ? '#fff' : s.color}" stroke="${s.color}" stroke-width="3"/>`;
+    }).join('');
+    const last = s.pts.length - 1;
+    const endLabel = `<text x="${x(last) + (last === maxTurn ? -10 : 12)}" y="${y(s.pts[last]) - 12}" font-size="24" fill="${s.color}" text-anchor="${last === maxTurn ? 'end' : 'start'}">${s.pts[last]}</text>`;
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.win ? 6 : 4}" stroke-linejoin="round" stroke-linecap="round"/>${dots}${endLabel}`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${xs}${lines}
+    <text x="${L}" y="${H - 8}" font-size="16" fill="#C2C9D2" text-anchor="middle">ターン</text></svg>`;
 }
 
 function handleThrowPop(state) {
