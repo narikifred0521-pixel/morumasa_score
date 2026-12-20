@@ -383,8 +383,8 @@ body.stage-mode .hl { position: absolute; width: 860px; }
 .ds-tv small { font-size: 22px; margin-left: 2px; }
 .hl table.ds { width: calc(100% - 52px); margin: 8px 26px 20px; border-collapse: collapse; }
 .hl .ds th { font-size: 24px; font-weight: 900; padding: 8px 10px 4px; text-align: center; }
-.hl .ds td.ds-label { font-size: 22px; font-weight: 800; color: #5B6673; text-align: left; padding: 6px 4px; white-space: nowrap; }
-.hl .ds td.ds-val { font-size: 40px; font-weight: 900; color: #14191F; text-align: center; padding: 4px 10px; border-top: 2px solid #EEF1F5; }
+.hl .ds td.ds-label { font-size: 28px; font-weight: 800; color: #5B6673; text-align: left; padding: 6px 4px; white-space: nowrap; }
+.hl .ds td.ds-val { font-size: 52px; font-weight: 900; color: #14191F; text-align: center; padding: 4px 10px; border-top: 2px solid #EEF1F5; }
 .hl .ds td.ds-val small { font-size: 20px; margin-left: 2px; }
 .hl .ds td.ds-best { color: var(--c); }
 .hl-cap { font-size: 24px; font-weight: 800; color: #8A96A3; letter-spacing: 0.06em; padding: 16px 30px 0; }
@@ -897,33 +897,22 @@ function buildScoreSheet(series) {
 
 // データ集：上にセット全体の数字、下にチームごとの数字（大きな数字で並べる）
 function buildDataSheet(series, sec, dur) {
-  const tiles = [];
-  if (series.length === 2) {
-    const { d } = diffSeries(series);
-    let flips = 0, lead = 0;
-    d.forEach(v => { const sg = Math.sign(v); if (sg && lead && sg !== lead) flips++; if (sg) lead = sg; });
-    tiles.push(['最大点差', Math.max(...d.map(Math.abs)), '点']);
-    tiles.push(['逆転', flips, '回']);
-  }
-  tiles.push(['総投数', series.reduce((a, s) => a + s.throws.length, 0), '投']);
-  if (sec >= 60) tiles.push(['時間', dur, '']);
-  const streak = th => { let best = 0, cur = 0; th.forEach(h => { cur = h.points ? cur + 1 : 0; best = Math.max(best, cur); }); return best; };
+  const twoMiss = th => { let n = 0, cur = 0; th.forEach(h => { cur = h.points === 0 ? cur + 1 : 0; if (cur === 2) n++; }); return n; };
+  // [見出し, 値, 単位, 少ない方が良いか（null=色付けしない）]
   const stats = [
-    ['12点', s => s.throws.filter(h => h.points === 12).length, '回'],
-    ['10点以上', s => s.throws.filter(h => h.points >= 10).length, '回'],
-    ['ミス', s => s.throws.filter(h => h.points === 0).length, '回'],
-    ['連続成功（最長）', s => streak(s.throws), '投'],
+    ['投擲数', s => s.throws.length, '投', null],
+    ['10点以上', s => s.throws.filter(h => h.points >= 10).length, '回', false],
+    ['ミス', s => s.throws.filter(h => h.points === 0).length, '回', true],
+    ['2ミス', s => twoMiss(s.throws), '回', true],
   ];
   const headCols = series.map(s => `<th style="color:${s.color}">${esc(s.name)}${s.win ? ' 🏆' : ''}</th>`).join('');
-  const rows = stats.map(([label, f, unit]) => {
+  const rows = stats.map(([label, f, unit, lowGood]) => {
     const vals = series.map(f);
-    const best = label === 'ミス' ? Math.min(...vals) : Math.max(...vals);
+    const best = lowGood == null ? null : lowGood ? Math.min(...vals) : Math.max(...vals);
     return `<tr><td class="ds-label">${label}</td>${vals.map((v, i) =>
-      `<td class="ds-val${v === best && vals.some(x => x !== v) ? ' ds-best' : ''}" style="--c:${series[i].color}">${v}<small>${unit}</small></td>`).join('')}</tr>`;
+      `<td class="ds-val${best != null && v === best && vals.some(x => x !== v) ? ' ds-best' : ''}" style="--c:${series[i].color}">${v}<small>${unit}</small></td>`).join('')}</tr>`;
   }).join('');
-  return `<div class="ds-tiles">${tiles.map(([l, v, u]) =>
-      `<div class="ds-tile"><div class="ds-tl">${l}</div><div class="ds-tv">${v}<small>${u}</small></div></div>`).join('')}</div>
-    <table class="ds"><tr><th></th>${headCols}</tr>${rows}</table>`;
+  return `<table class="ds"><tr><th></th>${headCols}</tr>${rows}</table>`;
 }
 
 // 要約：そのセットを2〜3行で（今は未使用）
