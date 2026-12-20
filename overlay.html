@@ -370,6 +370,19 @@ body.stage-mode .hl { position: absolute; }
 .hl-chart { padding: 4px 26px 18px; border-top: 2px solid #EEF1F5; }
 .hl-chart svg { display: block; width: 100%; height: auto; }
 .hl-chart text { font-family: inherit; font-weight: 800; }
+.hl-body { min-height: 380px; display: flex; flex-direction: column; justify-content: center; }
+.hl-body.in { animation: hlIn 0.45s ease-out; }
+@keyframes hlIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.hl-story { font-size: 34px; font-weight: 800; color: #14191F; padding: 16px 30px 4px; }
+.hl-story b { font-weight: 900; color: #FF5500; }
+.hl-na { color: #C2C9D2; }
+.hl-th-sub { font-size: 15px; font-weight: 700; color: #B4BDC8; }
+.hl-fin { padding: 26px 30px 30px; text-align: center; }
+.hl-fin-label { font-size: 24px; font-weight: 800; color: #8A96A3; letter-spacing: 0.1em; }
+.hl-fin-big { font-size: 56px; font-weight: 900; color: #14191F; margin: 10px 0 14px; }
+.hl-fin-big b { font-size: 84px; }
+.hl-fin-sub { font-size: 26px; font-weight: 800; color: #5B6673; }
+.hl-fin-sub b { color: #14191F; }
 
 /* ─── 待機中 ─── */
 .no-game {
@@ -787,84 +800,157 @@ function showSetWin(state) {
     popTimer = setTimeout(() => pop.classList.remove('show', 'win'), 2700);
   }
   if (!HL_ENABLED) return;
-  hl.innerHTML = buildSetHighlight(state, sr, color, gameOver);
-  hlTimers.push(setTimeout(() => hl.classList.add('show'), POP_ENABLED ? 2500 : 0));
-  hlTimers.push(setTimeout(() => hl.classList.remove('show'), (POP_ENABLED ? 2500 : 0) + 9000));
+  const { head, slides } = buildSetSlides(state, sr, color, gameOver);
+  const t0 = POP_ENABLED ? 2500 : 0;
+  hl.innerHTML = head + '<div class="hl-body" id="hlBody"></div>';
+  const body = () => document.getElementById('hlBody');
+  slides.forEach((html, k) => {
+    hlTimers.push(setTimeout(() => {
+      const b = body(); if (!b) return;
+      b.classList.remove('in'); b.innerHTML = html; void b.offsetWidth; b.classList.add('in');
+      if (k === 0) hl.classList.add('show');
+    }, t0 + k * SLIDE_MS));
+  });
+  hlTimers.push(setTimeout(() => hl.classList.remove('show'), t0 + slides.length * SLIDE_MS));
 }
 
-function buildSetHighlight(state, sr, color, gameOver) {
+// セットを取ったあとの紙芝居：①点差グラフ ②To26/From26 ③上がりの1投（各 SLIDE_MS）
+const SLIDE_MS = 4200;
+function buildSetSlides(state, sr, color, gameOver) {
   const scores = sr.scores || [];
   const allTs = scores.flatMap(sc => (sc.throws || []).map(h => h.timestamp)).filter(Boolean);
   const sec = allTs.length >= 2 ? Math.round((Math.max(...allTs) - Math.min(...allTs)) / 1000) : 0;
   const dur = sec >= 60 ? `${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, '0')}秒` : `${sec}秒`;
   const wins = (state.teams || []).map(t => t.setWins || 0).join(' - ');
   const winner = (state.teams || []).find(t => t.id === sr.winnerId);
-  const rows = scores.map(sc => {
-    const th = sc.throws || [];
-    const n = th.length;
-    const miss = th.filter(h => h.points === 0).length;
-    const sum = th.reduce((a, h) => a + (h.points || 0), 0);
-    const twelve = th.filter(h => h.points === 12).length;
-    const rate = n ? Math.round((n - miss) / n * 100) : '-';
-    const c = teamColorOf(state, sc.teamId);
-    return `<tr class="${sc.teamId === sr.winnerId ? 'win' : ''}">
-      <td style="color:${c}">${esc(sc.teamName || '')}</td>
-      <td>${sc.score}<small>点</small></td>
-      <td>${n}<small>投</small></td>
-      <td>${rate}<small>${n ? '%' : ''}</small></td>
-      <td>${twelve}<small>回</small></td>
-    </tr>`;
-  }).join('');
-  return `
+  const series = scoreSeries(state, sr);
+  const two = series.length === 2;
+  const head = `
     <div class="hl-head" style="background:linear-gradient(90deg,${color},${darken(color)});">
       <span class="hl-set">${gameOver ? '試合終了' : `第${sr.setNum}セット`}</span>
       <span class="hl-title">${esc(winner ? winner.name : '')} ${gameOver ? '勝利' : '獲得'}</span>
       <span class="hl-meta">セット ${wins}${sec ? `　${dur}` : ''}</span>
-    </div>
-    <table>
-      <tr><th></th><th>得点</th><th>投数</th><th>ミスなし</th><th>12点</th></tr>
-      ${rows}
-    </table>
-    <div class="hl-chart">${buildChaseChart(state, sr)}</div>`;
+    </div>`;
+  const slides = [];
+  if (two) {
+    slides.push(`<div class="hl-story">${storyLine(series)}</div>
+      <div class="hl-chart">${buildDiffChart(series)}</div>`);
+  }
+  const rows = series.map(s => {
+    const { to26, from26 } = splitAt26(s.pts, s.win);
+    const cell = v => v == null ? '<span class="hl-na">−</span>' : `${v}<small>投</small>`;
+    return `<tr class="${s.win ? 'win' : ''}"><td style="color:${s.color}">${esc(s.name)}</td>
+      <td>${s.final}<small>点</small></td><td>${cell(to26)}</td><td>${cell(from26)}</td></tr>`;
+  }).join('');
+  slides.push(`<div class="hl-story">前半と後半、何投かかった？</div>
+    <table><tr><th></th><th>得点</th><th>To26<br><span class="hl-th-sub">0→26点</span></th><th>From26<br><span class="hl-th-sub">26→50点</span></th></tr>${rows}</table>`);
+  const fin = finishLine(state, sr, series);
+  if (fin) slides.push(fin);
+  return { head, slides };
 }
 
-// 追いかけグラフ：横＝ターン（各チームの何投目）、縦＝合計点。50点の線つき
-function buildChaseChart(state, sr) {
-  const target = state.targetScore || 50;
-  const series = (sr.scores || []).map(sc => {
+// 各チームの「投げた後の合計点」の並び（先頭は0）
+function scoreSeries(state, sr) {
+  return (sr.scores || []).map(sc => {
     const pts = [0];
     (sc.throws || []).forEach(h => {
-      const after = h.points === 0 ? h.prevScore : h.burst ? 25 : (h.prevScore || 0) + h.points;
-      pts.push(after);
+      pts.push(h.points === 0 ? h.prevScore : h.burst ? 25 : (h.prevScore || 0) + h.points);
     });
-    // 3ミス失格は最後を0点に
-    if (sc.score === 0 && pts.length > 1 && pts[pts.length - 1] !== 0 && sc.teamId !== sr.winnerId) pts.push(0);
-    return { id: sc.teamId, color: teamColorOf(state, sc.teamId), pts, win: sc.teamId === sr.winnerId };
+    const win = sc.teamId === sr.winnerId;
+    if (!win && sc.score === 0 && pts.length > 1) pts[pts.length - 1] = 0; // 3ミス失格
+    return { id: sc.teamId, name: sc.teamName || '', color: teamColorOf(state, sc.teamId), pts, win, final: sc.score,
+             throws: sc.throws || [] };
   });
-  const maxTurn = Math.max(1, ...series.map(s => s.pts.length - 1));
-  const W = 820, H = 280, L = 46, R = 34, T = 34, B = 34;
-  const x = i => L + (W - L - R) * i / maxTurn;
-  const y = v => T + (H - T - B) * (1 - v / target);
-  const grid = [0, 25, 50].map(v => `
-    <line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === target ? '#F2B8A0' : '#EEF1F5'}" stroke-width="${v === target ? 3 : 2}" ${v === target ? 'stroke-dasharray="8 6"' : ''}/>
-    <text x="${L - 10}" y="${y(v) + 7}" font-size="20" fill="#A0AAB6" text-anchor="end">${v}</text>`).join('');
-  const step = maxTurn > 12 ? 2 : 1;
-  const xs = Array.from({ length: maxTurn + 1 }, (_, i) => i).filter(i => i > 0 && i % step === 0)
+}
+
+// To26 = 0点から26点以上に届くまでの投数 / From26 = そこから上がりまでの投数（上がっていなければ −）
+function splitAt26(pts, win) {
+  const i = pts.findIndex(v => v >= 26);
+  if (i < 0) return { to26: null, from26: null };
+  return { to26: i, from26: win ? pts.length - 1 - i : null };
+}
+
+function diffSeries(series) {
+  const w = series.find(s => s.win) || series[0];
+  const l = series.find(s => s !== w);
+  const n = Math.max(w.pts.length, l.pts.length);
+  const at = (p, i) => p[Math.min(i, p.length - 1)];
+  return { w, l, d: Array.from({ length: n }, (_, i) => at(w.pts, i) - at(l.pts, i)) };
+}
+
+function storyLine(series) {
+  const { w, d } = diffSeries(series);
+  let flips = 0, lead = 0;
+  d.forEach(v => { const sg = Math.sign(v); if (sg && lead && sg !== lead) flips++; if (sg) lead = sg; });
+  const maxBehind = Math.max(0, ...d.map(v => -v));
+  const maxAhead = Math.max(0, ...d);
+  if (maxBehind >= 10) return `最大<b>${maxBehind}点差</b>から逆転`;
+  if (flips >= 3) return `逆転<b>${flips}回</b>のシーソーゲーム`;
+  if (maxBehind === 0) return `一度もリードを許さず（最大<b>${maxAhead}点差</b>）`;
+  if (flips >= 1) return `逆転<b>${flips}回</b>、最後は${esc(w.name)}`;
+  return `最大<b>${maxAhead}点差</b>`;
+}
+
+// 上がりの1投
+function finishLine(state, sr, series) {
+  const w = series.find(s => s.win);
+  if (!w) return '';
+  const target = state.targetScore || 50;
+  const last = w.throws[w.throws.length - 1];
+  const others = series.filter(s => s !== w);
+  if (!last || w.final !== target || last.points === 0) {
+    return `<div class="hl-fin"><div class="hl-fin-big">相手の3ミスで決着</div></div>`;
+  }
+  const need = target - (last.prevScore || 0);
+  const i40 = w.pts.findIndex(v => v >= 40);
+  const tries = i40 >= 0 ? w.pts.length - 1 - i40 : null;
+  const opp = others.map(o => `${esc(o.name)} ${o.final}点`).join('・');
+  return `<div class="hl-fin">
+      <div class="hl-fin-label">上がりの1投</div>
+      <div class="hl-fin-big">残り<b style="color:${w.color}">${need}</b>点を ぴたり</div>
+      <div class="hl-fin-sub">${tries ? `40点台に入ってから <b>${tries}投目</b>` : ''}${tries && opp ? '　/　' : ''}${opp ? `そのとき ${opp}` : ''}</div>
+    </div>`;
+}
+
+function buildDiffChart(series) {
+  const { w, l, d } = diffSeries(series);
+  const turns = d.length - 1;
+  const lim = Math.max(10, Math.ceil(Math.max(...d.map(Math.abs)) / 10) * 10);
+  const W = 820, H = 270, L = 64, R = 30, T = 24, B = 34;
+  const x = i => L + (W - L - R) * i / Math.max(1, turns);
+  const y = v => T + (H - T - B) * (lim - v) / (2 * lim);
+  const line = d.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(turns).toFixed(1)},${y(0)} L${x(0)},${y(0)} Z`;
+  const marks = [];
+  let lead = 0;
+  d.forEach((v, i) => {
+    const sg = Math.sign(v);
+    if (i > 0 && sg && lead && sg !== lead) {
+      marks.push(`<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="#14191F" stroke-opacity="0.12" stroke-width="2"/>
+        <text x="${x(i)}" y="${sg > 0 ? y(v) - 14 : y(v) + 32}" font-size="20" fill="${sg > 0 ? w.color : l.color}" text-anchor="middle">逆転</text>`);
+    }
+    if (sg) lead = sg;
+  });
+  const dots = d.map((v, i) => i ? `<circle cx="${x(i)}" cy="${y(v)}" r="6" fill="${v >= 0 ? w.color : l.color}" stroke="#fff" stroke-width="2"/>` : '').join('');
+  const step = turns > 12 ? 2 : 1;
+  const xs = Array.from({ length: turns + 1 }, (_, i) => i).filter(i => i > 0 && i % step === 0)
     .map(i => `<text x="${x(i)}" y="${H - 8}" font-size="18" fill="#A0AAB6" text-anchor="middle">${i}</text>`).join('');
-  // 負けた側を先に描き、勝った側を上に重ねる
-  const lines = series.slice().sort((a, b) => a.win - b.win).map(s => {
-    const d = s.pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    const dots = s.pts.slice(1).map((v, i) => {
-      const prev = s.pts[i];
-      const isMiss = v === prev;
-      return `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${isMiss ? 6 : 7}" fill="${isMiss ? '#fff' : s.color}" stroke="${s.color}" stroke-width="3"/>`;
-    }).join('');
-    const last = s.pts.length - 1;
-    const endLabel = `<text x="${x(last) + (last === maxTurn ? -10 : 12)}" y="${y(s.pts[last]) - 12}" font-size="24" fill="${s.color}" text-anchor="${last === maxTurn ? 'end' : 'start'}">${s.pts[last]}</text>`;
-    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.win ? 6 : 4}" stroke-linejoin="round" stroke-linecap="round"/>${dots}${endLabel}`;
-  }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${xs}${lines}
-    <text x="${L}" y="${H - 8}" font-size="16" fill="#C2C9D2" text-anchor="middle">ターン</text></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <defs><clipPath id="hlUp"><rect x="0" y="0" width="${W}" height="${y(0)}"/></clipPath>
+      <clipPath id="hlDn"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath></defs>
+    <path d="${area}" fill="${w.color}" fill-opacity="0.2" clip-path="url(#hlUp)"/>
+    <path d="${area}" fill="${l.color}" fill-opacity="0.2" clip-path="url(#hlDn)"/>
+    <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#C9D1DA" stroke-width="2"/>
+    <text x="${L - 10}" y="${y(lim) + 14}" font-size="18" fill="${w.color}" text-anchor="end">+${lim}</text>
+    <text x="${L - 10}" y="${y(0) + 6}" font-size="18" fill="#A0AAB6" text-anchor="end">0</text>
+    <text x="${L - 10}" y="${y(-lim)}" font-size="18" fill="${l.color}" text-anchor="end">−${lim}</text>
+    <text x="${L + 8}" y="${T + 14}" font-size="17" fill="${w.color}">↑ ${esc(w.name)} リード</text>
+    <text x="${L + 8}" y="${H - B - 8}" font-size="17" fill="${l.color}">↓ ${esc(l.name)} リード</text>
+    ${marks.join('')}
+    <path d="${line}" fill="none" stroke="#14191F" stroke-opacity="0.5" stroke-width="3" stroke-linejoin="round"/>
+    ${dots}${xs}
+    <text x="${L}" y="${H - 8}" font-size="15" fill="#C2C9D2" text-anchor="middle">ターン</text>
+  </svg>`;
 }
 
 function handleThrowPop(state) {
