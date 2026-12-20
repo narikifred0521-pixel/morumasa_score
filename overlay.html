@@ -19,28 +19,8 @@ body {
    以前の「カードだけ」の表示に戻すときは ?layout=card */
 body.stage-mode { width: 100vw; height: 100vh; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-body.stage-mode .overlay { position: absolute; min-width: 0; padding: 0; width: 340px; }
-/* 全画面ではスコアの箱をほぼ正方形にして、数字を大きく（中身は340px幅で組み、?size= 倍に拡大。既定1.5） */
-body.stage-mode .game-title-bar { padding: 9px 12px 9px 14px; margin-bottom: 8px; }
-body.stage-mode .game-title-name { font-size: 17px; }
-body.stage-mode .game-title-tour { font-size: 12px; }
-body.stage-mode .game-title-turn { font-size: 13px; }
-body.stage-mode .game-title-reg { font-size: 12px; padding: 3px 9px; }
-body.stage-mode .card-header { padding: 8px 10px; min-height: 40px; }
-body.stage-mode .card-header { gap: 6px; }
-body.stage-mode .card-header > span:first-child { min-width: 0; flex-wrap: nowrap !important; overflow: hidden; }
-body.stage-mode .team-name { font-size: 16px; }
-body.stage-mode .card-body { padding: 14px 10px 12px; display: flex; flex-direction: column; }
-body.stage-mode .score { font-size: 104px; margin: 6px 0 16px; }
-body.stage-mode .progress-wrap { height: 8px; border-radius: 4px; margin-bottom: 12px; }
-body.stage-mode .hist-row { min-height: 28px; gap: 5px; }
-body.stage-mode .hist-chip { font-size: 16px; min-width: 28px; padding: 3px 6px; }
-body.stage-mode .head-miss .miss-dot { width: 12px; height: 12px; }
-body.stage-mode .teams-grid.count-3 .score,
-body.stage-mode .teams-grid.count-4 .score { font-size: 60px; margin: 2px 0 8px; }
-body.stage-mode .teams-grid.count-5 .score,
-body.stage-mode .teams-grid.count-6 .score { font-size: 44px; margin: 2px 0 6px; }
-body.stage-mode .compact-grid .score { font-size: 56px !important; margin: 2px 0 8px !important; }
+body.stage-mode .overlay { position: absolute; min-width: 0; padding: 0; width: 330px; }
+/* 全画面でも見た目は以前のカードと同じ（中身は330px幅で組み、?size= 倍に拡大。既定1.5で以前の配信とほぼ同じ大きさ） */
 body.stage-mode .pop { position: absolute; }
 body.stage-mode .pop-num { font-size: 240px; }
 body.stage-mode .pop-sub { font-size: 44px; }
