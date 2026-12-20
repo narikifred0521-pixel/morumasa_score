@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20 14:28",
+  "generatedAt": "2026-12-20 19:41",
   "slots": [
     {
       "id": "atsugifinal-001",
@@ -28,76 +28,6 @@
       "source": "atsugi_final_20261220_results.csv",
       "regMode": "first",
       "regN": 2
-    },
-    {
-      "id": "atsugifinal-003",
-      "start": "2026-12-20 10:40",
-      "tournament": "モルック厚木シリーズ2026 FINAL",
-      "round": "ベスト32",
-      "condition": "32→16、3先",
-      "opponent": "",
-      "ownTeam": "もるまさ",
-      "ownMembers": "",
-      "youtubeUrl": "https://www.youtube.com/watch?v=zCXdGiFOk9s",
-      "source": "atsugi_final_20261220_results.csv",
-      "regMode": "first",
-      "regN": 3
-    },
-    {
-      "id": "atsugifinal-004",
-      "start": "2026-12-20 11:45",
-      "tournament": "モルック厚木シリーズ2026 FINAL",
-      "round": "ベスト16",
-      "condition": "16→8、3先",
-      "opponent": "",
-      "ownTeam": "もるまさ",
-      "ownMembers": "",
-      "youtubeUrl": "https://www.youtube.com/watch?v=y_x2BY35Qng",
-      "source": "atsugi_final_20261220_results.csv",
-      "regMode": "first",
-      "regN": 3
-    },
-    {
-      "id": "atsugifinal-005",
-      "start": "2026-12-20 12:50",
-      "tournament": "モルック厚木シリーズ2026 FINAL",
-      "round": "ベスト8",
-      "condition": "8→4、3先",
-      "opponent": "",
-      "ownTeam": "もるまさ",
-      "ownMembers": "",
-      "youtubeUrl": "https://www.youtube.com/watch?v=GrjJfhRZXJA",
-      "source": "atsugi_final_20261220_results.csv",
-      "regMode": "first",
-      "regN": 3
-    },
-    {
-      "id": "atsugifinal-006",
-      "start": "2026-12-20 13:55",
-      "tournament": "モルック厚木シリーズ2026 FINAL",
-      "round": "準決勝",
-      "condition": "4→2、3先",
-      "opponent": "",
-      "ownTeam": "もるまさ",
-      "ownMembers": "",
-      "youtubeUrl": "https://www.youtube.com/watch?v=fqumYZJbhrk",
-      "source": "atsugi_final_20261220_results.csv",
-      "regMode": "first",
-      "regN": 3
-    },
-    {
-      "id": "atsugifinal-007",
-      "start": "2026-12-20 15:00",
-      "tournament": "モルック厚木シリーズ2026 FINAL",
-      "round": "決勝戦",
-      "condition": "2→1、3先",
-      "opponent": "",
-      "ownTeam": "もるまさ",
-      "ownMembers": "",
-      "youtubeUrl": "https://www.youtube.com/watch?v=8qsz2uZd4I4",
-      "source": "atsugi_final_20261220_results.csv",
-      "regMode": "first",
-      "regN": 3
     }
   ]
 }
