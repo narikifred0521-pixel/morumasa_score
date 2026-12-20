@@ -292,6 +292,21 @@ function applyThrow(teamIdx, points) {
     }
   }
 
+  // 配信の「中央に大きく出す」用に直前の1投を残す
+  const lastH = team.history[team.history.length - 1];
+  S.lastThrow = {
+    teamIdx,
+    teamName: team.name,
+    colorIdx: team.colorIdx !== undefined ? team.colorIdx : team.id,
+    points,
+    miss: points === 0,
+    burst: !!(lastH && lastH.burst),
+    missStreak: team.missStreak,
+    eliminated: team.isEliminated,
+    score: team.score,
+    timestamp,
+  };
+
   // 勝利チェック
   if (team.score === S.settings.targetScore) {
     endSet(team.id);
@@ -346,6 +361,7 @@ function undoLastThrow() {
   const last = prevTeam.history[prevTeam.history.length - 1];
   prevTeam.history.pop();
   prevTeam.score = last.prevScore;
+  S.lastThrow = null;
   prevTeam.isEliminated = false;
 
   // missStreakを再計算
@@ -647,6 +663,7 @@ function getPublicState() {
     regN: S.settings.regN || 3,
     regMode: S.settings.regMode || 'match',
     recentThrows,
+    lastThrow: S.lastThrow || null,
     setResults: JSON.parse(JSON.stringify(S.setResults || [])),
     updatedAt: Date.now(),
   };
@@ -1361,6 +1378,63 @@ function buildScoreboardTab() {
 }
 
 // ─── 履歴タブ ────────────────────────────────────────────────────
+// ─── 編集用の記録（1投ごとの時刻つきCSV）────────────────────────
+// Mac の log_to_fcpxml.py で、録画に1投ごとのマーカーを打つのに使う
+function buildGameLogCsv(g) {
+  const q = v => {
+    const t = String(v == null ? '' : v);
+    return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = ms => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3,'0')}`;
+  };
+  const rows = [['試合名','大会名','セット','通し番号','チーム','チームの何投目','点','結果','投げた後の点','入力時刻','unix_ms']];
+  let no = 0;
+  (g.setResults || []).forEach(sr => {
+    const all = [];
+    (sr.scores || []).forEach(sc => {
+      (sc.throws || []).forEach((h, hi) => all.push({ team: sc.teamName, n: hi + 1, h }));
+    });
+    all.sort((a, b) => ((a.h.timestamp || 0) - (b.h.timestamp || 0)) || (a.n - b.n));
+    all.forEach(({ team, n, h }) => {
+      no++;
+      const result = h.points === 0 ? 'ミス' : h.burst ? 'オーバー' : '成功';
+      const after = h.points === 0 ? h.prevScore : h.burst ? 25 : (h.prevScore || 0) + h.points;
+      rows.push([g.gameName || '', g.tournament || '', sr.setNum, no, team, n, h.points, result, after,
+        h.timestamp ? fmt(h.timestamp) : '', h.timestamp || '']);
+    });
+  });
+  return '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\n') + '\n';
+}
+
+async function exportGameLog(gameId) {
+  const g = S.history.find((x, i) => (x.id || i) === gameId);
+  if (!g) return;
+  const csv = buildGameLogCsv(g);
+  const d = new Date(g.startedAt || g.id || Date.now());
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const safe = String(g.gameName || '試合').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
+  const name = `morumasa_${stamp}_${safe}.csv`;
+  const file = new File([csv], name, { type: 'text/csv' });
+  // iPhone は共有シート（AirDropでMacへ）、それ以外はダウンロード
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 function toggleHistoryDetail(gameId) {
   if (_expandedHistory.has(gameId)) {
     _expandedHistory.delete(gameId);
@@ -1529,6 +1603,7 @@ function buildHistoryTab() {
           <button class="btn btn-gray btn-xs" onclick="toggleHistoryDetail(${gameId})">
             ${isExpanded ? '▲ 詳細を閉じる' : '▼ 投擲詳細を見る'}
           </button>
+          <button class="btn btn-gray btn-xs" onclick="exportGameLog(${gameId})">⬇ 編集用の記録（CSV）</button>
         </div>
       </div>`;
   }).join('');

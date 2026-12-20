@@ -14,6 +14,16 @@ body {
 
 .overlay { padding: 10px; min-width: 300px; }
 
+/* ─── 全画面レイアウト（既定）: 1920×1080 の舞台にスコアを置き、ブラウザソースの大きさに合わせて拡大縮小 ───
+   OBS はブラウザソースを 1920×1080 で全画面に置くだけ。位置は ?pos=tr|tl|br|bl（既定 tr=右上）、幅は ?w=620
+   以前の「カードだけ」の表示に戻すときは ?layout=card */
+body.stage-mode { width: 100vw; height: 100vh; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+body.stage-mode .overlay { position: absolute; min-width: 0; padding: 0; }
+body.stage-mode .pop { position: absolute; }
+body.stage-mode .pop-num { font-size: 240px; }
+body.stage-mode .pop-sub { font-size: 44px; }
+
 /* ─── ゲームタイトルバー (A: オレンジ縦線+白背景) ─── */
 .game-title-bar {
   display: flex;
@@ -295,6 +305,36 @@ body {
 .hist-chip.latest { color: #fff; transform: scale(1.12); transform-origin: right center; }
 .hist-more { font-size: 11px; color: #A0AAB6; font-weight: 800; }
 
+/* ─── 入れた点を中央に大きく出す（約1.8秒）。?pop=off で消せる ─── */
+.pop {
+  position: fixed; left: 50%; top: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  display: flex; flex-direction: column; align-items: center;
+  pointer-events: none; opacity: 0; z-index: 50;
+}
+.pop.show { animation: popInOut 1.8s ease-out forwards; }
+.pop-num {
+  font-size: min(22vh, 26vw); font-weight: 900; line-height: 1;
+  color: #fff; letter-spacing: -0.02em;
+  -webkit-text-stroke: 0.05em var(--pc, #FF5500);
+  paint-order: stroke fill;
+  text-shadow: 0 0.04em 0.12em rgba(0,0,0,0.35);
+  font-variant-numeric: tabular-nums;
+}
+.pop-sub {
+  margin-top: 0.4em;
+  font-size: min(4.2vh, 5vw); font-weight: 800; color: #fff;
+  background: var(--pc, #FF5500); padding: 0.18em 0.8em; border-radius: 999px;
+  white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+@keyframes popInOut {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  12%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  22%  { transform: translate(-50%, -50%) scale(1); }
+  80%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
+}
+
 /* ─── 待機中 ─── */
 .no-game {
   padding: 14px 18px; text-align: center;
@@ -305,7 +345,10 @@ body {
 </style>
 </head>
 <body>
+<div id="stage">
 <div class="overlay" id="overlay"></div>
+<div class="pop" id="pop"><div class="pop-num" id="popNum"></div><div class="pop-sub" id="popSub"></div></div>
+</div>
 
 <!-- Firebase SDK (compat版) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -628,6 +671,65 @@ function esc(s) {
     .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+// ─── レイアウト（全画面 1920×1080 / カードだけ）───
+(function setupLayout() {
+  const q = new URLSearchParams(location.search);
+  const stage = document.getElementById('stage');
+  if (q.get('layout') === 'card') {          // 旧表示: ソースの幅いっぱいにカード
+    stage.removeAttribute('id');
+    stage.style.cssText = '';
+    return;
+  }
+  document.body.classList.add('stage-mode');
+  const ov = document.getElementById('overlay');
+  const margin = 32;
+  const pos = q.get('pos') || 'tr';
+  ov.style.width = (parseInt(q.get('w'), 10) || 620) + 'px';
+  ov.style[pos.includes('b') ? 'bottom' : 'top'] = margin + 'px';
+  ov.style[pos.includes('l') ? 'left' : 'right'] = margin + 'px';
+  const fit = () => {
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `scale(${k})`;
+    stage.style.left = ((innerWidth - 1920 * k) / 2) + 'px';
+    stage.style.top = ((innerHeight - 1080 * k) / 2) + 'px';
+  };
+  addEventListener('resize', fit);
+  fit();
+})();
+
+// ─── 入れた点を中央に大きく出す ───
+// 1投ごとに1回だけ出す（Firebase と BroadcastChannel の両方から届いても timestamp で1回にする）
+const POP_ENABLED = new URLSearchParams(location.search).get('pop') !== 'off';
+let popSeenTs = undefined;   // undefined = まだ1度も状態を受け取っていない（開いた瞬間は出さない）
+let popTimer = null;
+function handlePop(state) {
+  const lt = state && state.lastThrow;
+  const ts = lt ? lt.timestamp : null;
+  if (popSeenTs === undefined) { if (state) popSeenTs = ts; return; }
+  if (!lt || ts === popSeenTs) { if (!lt) popSeenTs = null; return; }
+  popSeenTs = ts;
+  if (!POP_ENABLED) return;
+  const color = lt.miss ? '#EF4444' : TEAM_COLORS[(lt.colorIdx || 0) % TEAM_COLORS.length];
+  let num, sub;
+  if (lt.miss) {
+    num = '×';
+    sub = lt.eliminated ? `${lt.teamName}　失格` : `${lt.teamName}　${lt.missStreak}ミス`;
+  } else if (lt.burst) {
+    num = String(lt.points);
+    sub = `${lt.teamName}　オーバー → 25`;
+  } else {
+    num = String(lt.points);
+    sub = `${lt.teamName}　${lt.score}点`;
+  }
+  const pop = document.getElementById('pop');
+  pop.style.setProperty('--pc', color);
+  document.getElementById('popNum').textContent = num;
+  document.getElementById('popSub').textContent = sub;
+  pop.classList.remove('show'); void pop.offsetWidth; pop.classList.add('show');
+  clearTimeout(popTimer);
+  popTimer = setTimeout(() => pop.classList.remove('show'), 1900);
+}
+
 // ─── Firebase Realtime Database リアルタイム同期 (compat版) ───
 const firebaseConfig = {
   databaseURL: 'https://morumasa-score-4818b-default-rtdb.asia-southeast1.firebasedatabase.app'
@@ -638,6 +740,7 @@ firebase.database().ref('game').on('value', (snapshot) => {
   if (data) {
     const s = JSON.stringify(data);
     if (s !== lastStateStr) { lastStateStr = s; render(data); }
+    handlePop(data);
   }
 });
 
@@ -647,7 +750,7 @@ try {
   bc.onmessage = (e) => {
     try {
       const msg = JSON.parse(e.data);
-      if (msg.type === 'state') { lastStateStr = JSON.stringify(msg.data); render(msg.data); }
+      if (msg.type === 'state') { lastStateStr = JSON.stringify(msg.data); render(msg.data); handlePop(msg.data); }
     } catch(_) {}
   };
 } catch(_) {}
@@ -655,6 +758,7 @@ try {
 // 初期表示: localStorageから読み込み（Firebase接続前の表示用）
 const init = getState();
 if (init) { lastStateStr = JSON.stringify(init); render(init); } else { render(null); }
+handlePop(init);
 </script>
 </body>
 </html>
