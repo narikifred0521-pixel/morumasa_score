@@ -817,7 +817,7 @@ function showSetWin(state) {
   hlTimers.forEach(clearTimeout); hlTimers = [];
   const hl = document.getElementById('hl');
   hl.classList.remove('show');
-  if (HL_ENABLED) document.body.classList.add('hl-active');
+  document.body.classList.remove('hl-active');
   if (POP_ENABLED) {
     const pop = document.getElementById('pop');
     pop.style.setProperty('--pc', color);
@@ -839,7 +839,7 @@ function showSetWin(state) {
     hlTimers.push(setTimeout(() => {
       const b = body(); if (!b) return;
       b.classList.remove('in'); b.innerHTML = html; void b.offsetWidth; b.classList.add('in');
-      if (k === 0) hl.classList.add('show');
+      if (k === 0) { hl.classList.add('show'); document.body.classList.add('hl-active'); }  // スコアは紙芝居が始まってから隠す
     }, t0 + k * SLIDE_MS));
   });
   hlTimers.push(setTimeout(endHighlight, t0 + slides.length * SLIDE_MS));
