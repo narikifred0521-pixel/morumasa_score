@@ -354,7 +354,7 @@ body.stage-mode .pop.win .pop-sub { font-size: 54px; }
   background: #fff; border-radius: 22px; overflow: hidden;
   box-shadow: 0 10px 40px rgba(0,0,0,0.35); min-width: 760px;
 }
-body.stage-mode .hl { position: absolute; }
+body.stage-mode .hl { position: absolute; width: 860px; }
 .hl.show { opacity: 1; }
 .hl-head { color: #fff; padding: 18px 30px; display: flex; align-items: baseline; gap: 18px; }
 .hl-set { font-size: 26px; font-weight: 800; opacity: 0.9; letter-spacing: 0.04em; }
@@ -376,6 +376,22 @@ body.stage-mode .hl { position: absolute; }
 .hl-story { font-size: 34px; font-weight: 800; color: #14191F; padding: 16px 30px 4px; }
 .hl-story b { font-weight: 900; color: #FF5500; }
 .hl-na { color: #C2C9D2; }
+.hl-cap { font-size: 24px; font-weight: 800; color: #8A96A3; letter-spacing: 0.06em; padding: 16px 30px 0; }
+.hl-sum { list-style: none; padding: 14px 34px 26px; margin: 0; }
+.hl-sum li { font-size: 32px; font-weight: 800; color: #14191F; padding: 10px 0 10px 30px; position: relative; line-height: 1.35; }
+.hl-sum li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 12px; height: 12px; border-radius: 50%; background: #FF5500; }
+.hl-sum b { color: #FF5500; font-weight: 900; }
+.hl table.ss { width: auto; margin: 10px 24px 22px; border-collapse: separate; border-spacing: 4px; }
+.hl .ss th { font-size: 17px; padding: 2px 0; min-width: 48px; color: #A0AAB6; text-align: center; }
+.hl .ss td { padding: 6px 4px; background: #F4F6F9; border-radius: 8px; text-align: center; min-width: 48px; }
+.hl .ss td.ss-name { background: none; font-size: 24px; text-align: left; padding: 0 14px 0 6px; white-space: nowrap; }
+.hl .ss .ss-pt { font-size: 28px; font-weight: 900; line-height: 1.1; color: #14191F; }
+.hl .ss .ss-tot { font-size: 16px; font-weight: 800; color: #8A96A3; }
+.hl .ss .ss-miss { color: #DC2626; }
+.hl .ss .ss-burst { color: #B45309; }
+.hl .ss td.ss-fin .ss-pt, .hl .ss td.ss-fin .ss-tot { color: #fff; }
+.hl .ss.ss-small th, .hl .ss.ss-small td { min-width: 38px; }
+.hl .ss.ss-small .ss-pt { font-size: 22px; }
 .hl-th-sub { font-size: 15px; font-weight: 700; color: #B4BDC8; }
 .hl-fin { padding: 26px 30px 30px; text-align: center; }
 .hl-fin-label { font-size: 24px; font-weight: 800; color: #8A96A3; letter-spacing: 0.1em; }
@@ -832,19 +848,67 @@ function buildSetSlides(state, sr, color, gameOver) {
       <span class="hl-meta">セット ${wins}${sec ? `　${dur}` : ''}</span>
     </div>`;
   const slides = [];
-  if (two) {
-    slides.push(`<div class="hl-story">${storyLine(series)}</div>
-      <div class="hl-chart">${buildDiffChart(series)}</div>`);
-  }
+  // ① スコアシート
+  slides.push(`<div class="hl-cap">スコアシート</div>${buildScoreSheet(series)}`);
+  // ② 点差グラフ
+  if (two) slides.push(`<div class="hl-cap">点差の流れ</div><div class="hl-chart">${buildDiffChart(series)}</div>`);
   const rows = series.map(s => {
     const { to26, from26 } = splitAt26(s.pts, s.win);
     const cell = v => v == null ? '<span class="hl-na">−</span>' : `${v}<small>投</small>`;
     return `<tr class="${s.win ? 'win' : ''}"><td style="color:${s.color}">${esc(s.name)}</td>
       <td>${s.final}<small>点</small></td><td>${cell(to26)}</td><td>${cell(from26)}</td></tr>`;
   }).join('');
-  slides.push(`<div class="hl-story">前半と後半、何投かかった？</div>
+  slides.push(`<div class="hl-cap">前半と後半、何投かかった？</div>
     <table><tr><th></th><th>得点</th><th>To26<br><span class="hl-th-sub">0→26点</span></th><th>From26<br><span class="hl-th-sub">26→50点</span></th></tr>${rows}</table>`);
+  // ④ 要約
+  slides.push(`<div class="hl-cap">まとめ</div><ul class="hl-sum">${summaryLines(series).map(t => `<li>${t}</li>`).join('')}</ul>`);
   return { head, slides };
+}
+
+// スコアシート：行＝チーム、列＝ターン。上に倒した点、下にその時点の合計
+function buildScoreSheet(series) {
+  const turns = Math.max(...series.map(s => s.throws.length));
+  const small = turns > 10;
+  const head = Array.from({ length: turns }, (_, i) => `<th>${i + 1}</th>`).join('');
+  const rows = series.map(s => {
+    const cells = Array.from({ length: turns }, (_, i) => {
+      const h = s.throws[i];
+      if (!h) return '<td></td>';
+      const total = s.pts[i + 1];
+      const top = h.points === 0 ? '<span class="ss-miss">×</span>' : h.burst ? `<span class="ss-burst">${h.points}</span>` : h.points;
+      const fin = s.win && i === s.throws.length - 1;
+      return `<td class="${fin ? 'ss-fin' : ''}" ${fin ? `style="background:${s.color}"` : ''}><div class="ss-pt">${top}</div><div class="ss-tot">${total}</div></td>`;
+    }).join('');
+    return `<tr><td class="ss-name" style="color:${s.color}">${esc(s.name)}</td>${cells}</tr>`;
+  }).join('');
+  return `<table class="ss${small ? ' ss-small' : ''}"><tr><th></th>${head}</tr>${rows}</table>`;
+}
+
+// 要約：そのセットを2〜3行で
+function summaryLines(series) {
+  const lines = [];
+  const w = series.find(s => s.win);
+  if (series.length === 2) lines.push(storyLine(series));
+  if (w) {
+    const { to26, from26 } = splitAt26(w.pts, true);
+    const others = series.filter(s => s !== w).map(s => ({ s, ...splitAt26(s.pts, false) }));
+    const fastOpp = others.filter(o => o.to26 != null && to26 != null && o.to26 < to26).sort((a, b) => a.to26 - b.to26)[0];
+    if (to26 != null && from26 != null) {
+      if (fastOpp) lines.push(`前半は${esc(fastOpp.s.name)}が<b>${to26 - fastOpp.to26}投</b>早く26点到達、後半${esc(w.name)}が<b>${from26}投</b>で上がり`);
+      else if (from26 <= 3) lines.push(`26点からわずか<b>${from26}投</b>で上がり`);
+      else lines.push(`26点まで<b>${to26}投</b>、そこから<b>${from26}投</b>で上がり`);
+    }
+  }
+  const stat = series.map(s => {
+    const t12 = s.throws.filter(h => h.points === 12).length;
+    const miss = s.throws.filter(h => h.points === 0).length;
+    const parts = [];
+    if (t12) parts.push(`12点<b>${t12}回</b>`);
+    if (miss) parts.push(`ミス<b>${miss}回</b>`);
+    return parts.length ? `${esc(s.name)} ${parts.join('・')}` : '';
+  }).filter(Boolean);
+  if (stat.length) lines.push(stat.join('　/　'));
+  return lines;
 }
 
 // 各チームの「投げた後の合計点」の並び（先頭は0）
