@@ -15,7 +15,17 @@
   };
   const app = firebase.initializeApp(firebaseConfig);
   const db = firebase.database();
-  window._fbSet = (path, data) => db.ref(path).set(data);
+  // ルーム名（?room=名前）があれば、その部屋だけに書く。配信画面も overlay.html?room=同じ名前 で開く
+  // iPhoneアプリ「もるまさLive」の中では自動で live の部屋にも書く（今までの場所にも書くので、room なしの帯も動く）
+  const room = (new URLSearchParams(location.search).get('room') || '').replace(/[^\w-]/g, '');
+  const inApp = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.morumasaLive);
+  window.ROOM = room;
+  const roomRef = r => db.ref('mosuke_overlay/morumasa_' + r + '/game');   // 部屋の置き場はMöSUKEと同じ場所を間借り（ルール変更なし）
+  window._fbSet = (path, data) => {
+    if (room) return roomRef(room).set(data);
+    if (inApp) roomRef('live').set(data).catch(() => {});
+    return db.ref(path).set(data);
+  };
 })();
 </script>
 <script src="setlog.js?v=202612212128"></script>
@@ -601,12 +611,12 @@ function rematch() {
 // ライブ同期（BroadcastChannel + localStorage）
 // ═══════════════════════════════════════════════════════════════
 let bc = null;
-try { bc = new BroadcastChannel('molkky_live'); } catch(e) {}
+try { bc = new BroadcastChannel('molkky_live' + (window.ROOM ? '_' + window.ROOM : '')); } catch(e) {}
 
 function broadcastState() {
   const payload = JSON.stringify({ type: 'state', data: getPublicState() });
   if (bc) bc.postMessage(payload);
-  try { localStorage.setItem('molkky_live_state', payload); } catch(e) {}
+  if (!window.ROOM) try { localStorage.setItem('molkky_live_state', payload); } catch(e) {}
   // Firebase Realtime Database に書き込む（クロスデバイス同期）
   if (window._fbSet) {
     try { window._fbSet('game', getPublicState()); } catch(e) {}
@@ -693,7 +703,7 @@ function buildApp() {
       <img src="icon.png" alt="もるまさ"/>
       <div>
         <h1>もるまさスコア</h1>
-        <p>モルック スコア管理 &amp; ライブ配信</p>
+        <p>${window.ROOM ? `ルーム：${escHtml(window.ROOM)}` : 'モルック スコア管理 &amp; ライブ配信'}</p>
       </div>
       ${isLive ? '<span class="live-badge">● LIVE</span>' : ''}
     </div>
@@ -1620,7 +1630,7 @@ function buildHistoryTab() {
 
 // ─── OBSオーバーレイ情報 ─────────────────────────────────────────
 function buildOverlayInfo() {
-  const overlayUrl = location.origin + location.pathname.replace('index.html','') + 'overlay.html';
+  const overlayUrl = location.origin + location.pathname.replace('index.html','') + 'overlay.html' + (window.ROOM ? '?room=' + window.ROOM : '');
   return `
     <div class="overlay-box">
       <div style="font-weight:700;margin-bottom:4px;">📺 OBSオーバーレイ</div>
