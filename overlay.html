@@ -443,7 +443,7 @@ body.hl-active .overlay { opacity: 0; }
 <!-- Firebase SDK (compat版) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-<script src="winprob.js?v=202612212127"></script>
+<script src="winprob.js?v=202612212128"></script>
 <script>
 // チーム1=オレンジ、チーム2=青、〃3以降はバランスよく
 const TEAM_COLORS = ['#FF5500','#2B9DC8','#9B59B6','#27AE60','#E67E22','#E74C3C'];
@@ -522,12 +522,12 @@ function render(state) {
   animateWinProb();
 }
 
-// ─── 勝率バー（?wp=off で消す / ?wp=match で試合の勝率 / ?wp=even で互角の相手として計算）───
+// ─── 勝率バー（?wp=off で消す / ?wp=match で試合の勝率。誰でも互角の2人として計算）───
 const WP_OPT = new URLSearchParams(location.search).get('wp') || '';
 let wpPrev = 50, wpNow = 50;
 function buildWinProb(state) {
   if (WP_OPT === 'off' || !window.winProb) return '';
-  const r = winProb(state, { match: WP_OPT.includes('match'), even: WP_OPT.includes('even') });
+  const r = winProb(state, { match: WP_OPT.includes('match') });
   if (!r) return '';
   // 決着前なので 1〜99% で止める
   const l = Math.min(99, Math.max(1, Math.round(r.p * 100)));
