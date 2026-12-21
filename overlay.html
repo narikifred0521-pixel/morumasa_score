@@ -534,7 +534,7 @@ function buildWinProb(state) {
   const [c0, c1] = state.teams.map(t => teamColorOf(state, t.id));
   wpNow = l;
   return `<div class="wp"><div class="wp-top"><span class="wp-num" style="color:${c0}">${l}<small>%</small></span>
-    <span class="wp-cap">AI勝率予想<small>（この${r.kind}）</small></span><span class="wp-num" style="color:${c1}">${100 - l}<small>%</small></span></div>
+    <span class="wp-cap">AI勝率予想</span><span class="wp-num" style="color:${c1}">${100 - l}<small>%</small></span></div>
     <div class="wp-bar"><i id="wpL" style="width:${wpPrev}%;background:${c0}"></i><i style="flex:1;background:${c1}"></i></div></div>`;
 }
 function animateWinProb() {
