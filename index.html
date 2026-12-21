@@ -18,6 +18,7 @@
   window._fbSet = (path, data) => db.ref(path).set(data);
 })();
 </script>
+<script src="setlog.js?v=202612212127"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 
@@ -390,6 +391,7 @@ function endSet(setWinnerId) {
     throws: JSON.parse(JSON.stringify(t.history || []))
   }));
   S.setResults.push({ setNum: S.currentSet, winnerId: setWinnerId, scores: setScores });
+  if (window.SetLog) SetLog.onSetEnd(S);   // セットの記録をMacへ送る（setlog.js）
 
   // セット勝利カウント・合計スコアを更新
   S.teams.forEach(t => {
@@ -1884,5 +1886,6 @@ function escHtml(str) {
 render();
 loadSchedule();
 </script>
+<script>if (window.SetLog) SetLog.backfill(S);</script>
 </body>
 </html>

@@ -421,6 +421,16 @@ body.hl-active .overlay { opacity: 0; }
   background: rgba(0,0,0,0.45); border-radius: 12px;
   backdrop-filter: blur(6px);
 }
+
+/* ─── 勝率バー ─── */
+.wp { margin-top: 8px; background: #fff; border-radius: 10px; padding: 6px 10px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.wp-top { display: flex; align-items: baseline; justify-content: space-between; line-height: 1; margin-bottom: 6px; }
+.wp-num { font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wp-num small { font-size: 11px; margin-left: 1px; }
+.wp-cap { font-size: 15px; font-weight: 900; color: #14191F; white-space: nowrap; }
+.wp-cap small { font-size: 11px; font-weight: 700; color: #4A5568; }
+.wp-bar { height: 10px; border-radius: 4px; overflow: hidden; display: flex; gap: 2px; }
+.wp-bar i { display: block; height: 100%; transition: width .7s cubic-bezier(.2,.8,.2,1); }
 </style>
 </head>
 <body>
@@ -433,6 +443,7 @@ body.hl-active .overlay { opacity: 0; }
 <!-- Firebase SDK (compat版) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="winprob.js?v=202612212127"></script>
 <script>
 // チーム1=オレンジ、チーム2=青、〃3以降はバランスよく
 const TEAM_COLORS = ['#FF5500','#2B9DC8','#9B59B6','#27AE60','#E67E22','#E74C3C'];
@@ -506,7 +517,29 @@ function render(state) {
   el.innerHTML = `
     ${titleHtml}
     ${buildTeamsGrid(state)}
+    ${buildWinProb(state)}
   `;
+  animateWinProb();
+}
+
+// ─── 勝率バー（?wp=off で消す / ?wp=match で試合の勝率 / ?wp=even で互角の相手として計算）───
+const WP_OPT = new URLSearchParams(location.search).get('wp') || '';
+let wpPrev = 50, wpNow = 50;
+function buildWinProb(state) {
+  if (WP_OPT === 'off' || !window.winProb) return '';
+  const r = winProb(state, { match: WP_OPT.includes('match'), even: WP_OPT.includes('even') });
+  if (!r) return '';
+  // 決着前なので 1〜99% で止める
+  const l = Math.min(99, Math.max(1, Math.round(r.p * 100)));
+  const [c0, c1] = state.teams.map(t => teamColorOf(state, t.id));
+  wpNow = l;
+  return `<div class="wp"><div class="wp-top"><span class="wp-num" style="color:${c0}">${l}<small>%</small></span>
+    <span class="wp-cap">AI勝率予想<small>（この${r.kind}）</small></span><span class="wp-num" style="color:${c1}">${100 - l}<small>%</small></span></div>
+    <div class="wp-bar"><i id="wpL" style="width:${wpPrev}%;background:${c0}"></i><i style="flex:1;background:${c1}"></i></div></div>`;
+}
+function animateWinProb() {
+  const e = document.getElementById('wpL'); if (!e) return;
+  void e.offsetWidth; e.style.width = wpNow + '%'; wpPrev = wpNow;
 }
 
 function buildTeamsGrid(state) {
