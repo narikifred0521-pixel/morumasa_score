@@ -2,7 +2,8 @@
 // 流れ: セット終了 → 送信待ちに入れる → 保存先へ送る → 送れたら端末の送信待ちから消す → Macが取り込んで保存先からも消す
 (function () {
   const BASE = window.SETLOG_BASE || 'https://morumasa-score-4818b-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const Q = 'molkky_setlog_queue', DONE = 'molkky_setlog_backfilled';
+  const Q = 'molkky_setlog_queue', SENT = 'molkky_setlog_sent';
+  const sent = () => { try { return JSON.parse(localStorage.getItem(SENT)) || []; } catch (e) { return []; } };
   const get = () => { try { return JSON.parse(localStorage.getItem(Q)) || {}; } catch (e) { return {}; } };
   const put = q => { try { localStorage.setItem(Q, JSON.stringify(q)); } catch (e) {} };
   let busy = false;
@@ -27,18 +28,24 @@
         const d = JSON.stringify(get()[id]);
         const res = await fetch(`${BASE}/sets/${id}.json`, { method: 'PUT', body: JSON.stringify({ at: Date.now(), d }) });
         if (!res.ok) break;                       // 送れない時は残しておき、次の機会に送り直す
-        const q = get(); if (JSON.stringify(q[id]) === d) { delete q[id]; put(q); }
+        const q = get(); if (JSON.stringify(q[id]) === d) {
+          delete q[id]; put(q);
+          try { localStorage.setItem(SENT, JSON.stringify([...sent().filter(x => x !== id), id].slice(-600))); } catch (e) {}
+        }
       }
     } catch (e) {} finally { busy = false; }
   }
   window.SetLog = {
     onSetEnd(S) { try { add(S.setResults[S.setResults.length - 1], S, S.startedAt); flush(); } catch (e) {} },   // 記録で失敗しても点数入力は止めない
-    backfill(S) {                                 // 端末に残っている過去の試合を最初の1回だけ送る
+    backfill(S) {                                 // 開いた時に、端末に残っているセットのうち、まだ送っていないものを拾う
       try {
-        if (!localStorage.getItem(DONE)) {
-          (S.history || []).forEach(g => (g.setResults || []).forEach(sr => add(sr, { settings: g.settings || {} }, g.startedAt)));
-          localStorage.setItem(DONE, '1');
-        }
+        const done = new Set(sent());
+        const pick = (list, settings, startedAt) => (list || []).forEach(sr => {
+          const r = pack(sr, { ...settings, startedAt }); if (!r || done.has(r.id)) return;
+          const q = get(); q[r.id] = r; put(q);
+        });
+        (S.history || []).forEach(g => pick(g.setResults, g.settings || {}, g.startedAt));
+        pick(S.setResults, S.settings || {}, S.startedAt);
         flush();
       } catch (e) {}
     },
