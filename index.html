@@ -40,12 +40,16 @@
     let db = null, uid = null, joined = false, busy = false, denied = 0, has = false, pending = null;
     const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.morumasaLive;
     const isDenied = e => /permission[_ ]denied/i.test((e && (e.code || e.message)) || '');
-    function status(state, text) {
+    function status(state, text, why) {
       window.ROOM_STAT = text;
+      if (why) { window.ROOM_WHY = new Date().toLocaleTimeString() + ' ' + (why.code || why.message || why); console.warn('room:', window.ROOM_WHY); }
       const el = document.getElementById('room-stat'); if (el) el.textContent = text;
       if (native) try { native.postMessage(JSON.stringify({ path: 'room', room: id, state, text })); } catch (e) {}
     }
-    const later = () => setTimeout(join, Math.min(30000, 3000 * (denied + 1)));
+    // つなぎ直し。アプリの中ではページが画面の裏にいてタイマーが止まりがちなので、アプリからも毎秒 _roomRetry を呼ぶ
+    let nextTry = 0;
+    const later = () => { const ms = Math.min(30000, 3000 * (denied + 1)); nextTry = Date.now() + ms; setTimeout(join, ms); };
+    window._roomRetry = () => { if (key && !joined && Date.now() >= nextTry) join(); };
     const node = p => db.ref('live_rooms/' + id + '/' + p);
     async function login() {
       if (!firebase.auth) await new Promise((ok, ng) => {
@@ -77,15 +81,17 @@
         }
         if (has) send();
       } catch (e) {
-        if (isDenied(e)) { denied++; status('denied', 'このルームには書き込めません（URLを送り直してもらってください）'); }
-        else status('wait', 'つながっていません（自動でつなぎ直します）');
+        if (isDenied(e)) { denied++; status('denied', 'このルームには書き込めません（URLを送り直してもらってください）', e); }
+        else status('wait', 'つながっていません（自動でつなぎ直します）', e);
         later();
       } finally { busy = false; }
     }
+    let lastFail = 0;
     function send() {
       const d = pending;
       return node('game').set(d).then(() => { if (pending === d) { has = false; pending = null; } }, e => {
-        joined = false; status('wait', 'つなぎ直しています'); later();
+        joined = false; status('wait', 'つなぎ直しています', e);
+        if (Date.now() - lastFail > 10000) { lastFail = Date.now(); join(); } else later();   // 1回目はすぐやり直す
       });
     }
     window._fbSet = (path, data) => {
