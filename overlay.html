@@ -1157,18 +1157,34 @@ function handleThrowPop(state) {
 }
 
 // ─── Firebase Realtime Database リアルタイム同期 (compat版) ───
+// もるまさLive は、アプリで入れた点をネットを通さず直接ここへ渡す（電波が悪くてもパネルが遅れない）。
+// 点には src（入れた端末）と rev（時刻）が付く。あとからネットで届く自分の古い点では巻き戻さず、別の端末が入れた新しい点は受け取る
+window.MLState = {
+  local: null, remote: null,
+  push(data) { this.local = data; show(data); },
+  // 開いた直後、ネットから何も届かないときだけ、端末に残っている試合を出す
+  seed(data) { setTimeout(() => { if (!this.local && !this.remote) show(data); }, 4000); },
+  accepts(data) {
+    const first = !this.remote, l = this.local;
+    this.remote = data;
+    if (!l) return true;
+    if (data.src === l.src) return data.rev >= l.rev;
+    return !first || (data.rev || Date.now() - 60000) > l.rev;
+  },
+};
 const firebaseConfig = {
   databaseURL: 'https://morumasa-score-4818b-default-rtdb.asia-southeast1.firebasedatabase.app'
 };
 firebase.initializeApp(firebaseConfig);
 firebase.database().ref(LIVE_ROOM ? 'live_rooms/' + LIVE_ROOM + '/game' : ROOM ? 'mosuke_overlay/morumasa_' + ROOM + '/game' : 'game').on('value', (snapshot) => {
   const data = snapshot.val();
-  if (data) {
-    const s = JSON.stringify(data);
-    if (s !== lastStateStr) { lastStateStr = s; render(data); }
-    handlePop(data);
-  }
+  if (data && MLState.accepts(data)) show(data);
 });
+function show(data) {
+  const s = JSON.stringify(data);
+  if (s !== lastStateStr) { lastStateStr = s; render(data); }
+  handlePop(data);
+}
 
 // フォールバック: BroadcastChannel（同一デバイス内の即時同期）
 try {
