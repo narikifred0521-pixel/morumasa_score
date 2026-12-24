@@ -813,6 +813,34 @@ function esc(s) {
   ov.style[pos.includes('b') ? 'bottom' : 'top'] = marginY + 'px';
   if (side === 'center') { ov.style.left = '50%'; ov.style.marginLeft = -(parseFloat(ov.style.width) || 330) / 2 + 'px'; }
   else ov.style[side] = margin + 'px';
+  // 好きな位置（?px= ?py= は 0〜100。0=左・上の端、100=右・下の端。どの大きさでも画面からはみ出さない）
+  const cur = { px: parseFloat(q.get('px')), py: parseFloat(q.get('py')), size };
+  const place = () => {
+    if (isNaN(cur.px) || isNaN(cur.py)) return;
+    Object.assign(ov.style, { right: 'auto', bottom: 'auto', marginLeft: '0',
+      left: margin + (W - margin * 2) * cur.px / 100 + 'px', top: margin + (H - margin * 2) * cur.py / 100 + 'px',
+      transformOrigin: `${cur.px}% ${cur.py}%`, transform: `translate(${-cur.px}%, ${-cur.py}%) scale(${cur.size})` });
+  };
+  place();
+  // iPhoneアプリの「位置」から呼ぶ。x・y・w・h は映像全体を1とした割合
+  const box = () => {
+    const s = stage.getBoundingClientRect(), r = ov.getBoundingClientRect();
+    return { x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height, w: r.width / s.width, h: r.height / s.height };
+  };
+  const clamp = v => Math.min(100, Math.max(0, v));
+  window.MLPanel = {
+    get: () => JSON.stringify({ ...box(), px: isNaN(cur.px) ? null : cur.px, py: isNaN(cur.py) ? null : cur.py, size: cur.size }),
+    moveTo(x, y) {                          // 左上の角をここへ
+      const b = box(), mx = margin / W, my = margin / H, rx = 1 - 2 * mx - b.w, ry = 1 - 2 * my - b.h;
+      cur.px = rx > 0.001 ? clamp((x - mx) / rx * 100) : 50;
+      cur.py = ry > 0.001 ? clamp((y - my) / ry * 100) : 50;
+      place(); return this.get();
+    },
+    resize(s) {
+      if (isNaN(cur.px)) { const b = box(); this.moveTo(b.x, b.y); }
+      cur.size = s; place(); return this.get();
+    },
+  };
   const fit = () => {
     const k = Math.min(innerWidth / W, innerHeight / H);
     stage.style.transform = `scale(${k})`;
