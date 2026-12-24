@@ -11,9 +11,12 @@
 <script>
 (function() {
   const firebaseConfig = {
+    apiKey: 'AIzaSyAEI-ljbb7v4yU8L5KN4-w6zd-Gw01hhu4',   // 公開してよい値（守りは Firebase のルール側）
     databaseURL: 'https://morumasa-score-4818b-default-rtdb.asia-southeast1.firebasedatabase.app'
   };
   const app = firebase.initializeApp(firebaseConfig);
+  // もるまさLive のルーム（?live=ルーム#key=書き込みキー）。キーを持つ端末だけが書ける
+  if (new URLSearchParams(location.search).get('live')) return liveRoom(app);
   const db = firebase.database();
   // ルーム名（?room=名前）があれば、その部屋だけに書く。配信画面も overlay.html?room=同じ名前 で開く
   // iPhoneアプリ「もるまさLive」の中では自動で live の部屋にも書く（今までの場所にも書くので、room なしの帯も動く）
@@ -26,6 +29,74 @@
     if (inApp) roomRef('live').set(data).catch(() => {});
     return db.ref(path).set(data);
   };
+
+  // ─── もるまさLive のルーム ───
+  // 置き場は live_rooms/<ルーム>。key＝書き込みキー（誰も読めない）、members/<匿名ログインのID>＝キーを示した端末、game＝点（ルームを知っていれば読める）
+  // 最初に開いた端末（アプリ）が key を決める。守りはサーバー側のルール（morumasa_live/公開候補/firebase_rules_新しい.json）
+  function liveRoom(app) {
+    const id = new URLSearchParams(location.search).get('live').replace(/[^a-z0-9]/g, '');
+    const key = (new URLSearchParams(location.hash.slice(1)).get('key') || '').replace(/[^a-z0-9]/g, '');
+    window.ROOM = id; window.ROOM_LIVE = true;
+    let db = null, uid = null, joined = false, busy = false, denied = 0, has = false, pending = null;
+    const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.morumasaLive;
+    const isDenied = e => /permission[_ ]denied/i.test((e && (e.code || e.message)) || '');
+    function status(state, text) {
+      window.ROOM_STAT = text;
+      const el = document.getElementById('room-stat'); if (el) el.textContent = text;
+      if (native) try { native.postMessage(JSON.stringify({ path: 'room', room: id, state, text })); } catch (e) {}
+    }
+    const later = () => setTimeout(join, Math.min(30000, 3000 * (denied + 1)));
+    const node = p => db.ref('live_rooms/' + id + '/' + p);
+    async function login() {
+      if (!firebase.auth) await new Promise((ok, ng) => {
+        const s = document.createElement('script'); s.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js';
+        s.onload = ok; s.onerror = () => { s.remove(); ng(new Error('ログインの部品を読み込めない')); };
+        document.head.appendChild(s);
+      });
+      const auth = app.auth();
+      const u = await new Promise(ok => { const off = auth.onAuthStateChanged(x => { off(); ok(x); }); }) || (await auth.signInAnonymously()).user;
+      uid = u.uid;
+      if (!db) db = app.database();   // ログインの部品より先に作ると、ログインなしで書きにいくことがある
+    }
+    async function join() {
+      if (joined || busy) return;
+      busy = true;
+      try {
+        await login();
+        const enter = () => node('members/' + uid).set(key);
+        try { await enter(); }
+        catch (e) {
+          if (!isDenied(e)) throw e;
+          await node('key').set(key).catch(x => { if (!isDenied(x)) throw x; });   // まだ誰も使っていないルームなら、ここで自分のものにする
+          await enter();
+        }
+        joined = true; denied = 0; status('ok', '接続OK');
+        if (!has && native) {   // ルームが空なら、端末に残っている試合の続きを出す
+          const snap = await node('game').once('value');
+          if (!has && !snap.exists() && typeof broadcastState === 'function') broadcastState();
+        }
+        if (has) send();
+      } catch (e) {
+        if (isDenied(e)) { denied++; status('denied', 'このルームには書き込めません（URLを送り直してもらってください）'); }
+        else status('wait', 'つながっていません（自動でつなぎ直します）');
+        later();
+      } finally { busy = false; }
+    }
+    function send() {
+      const d = pending;
+      return node('game').set(d).then(() => { if (pending === d) { has = false; pending = null; } }, e => {
+        joined = false; status('wait', 'つなぎ直しています'); later();
+      });
+    }
+    window._fbSet = (path, data) => {
+      if (!key) return Promise.resolve();   // 見るだけのURLでは書かない
+      pending = JSON.parse(JSON.stringify(data)); has = true;
+      if (joined) return send();
+      join(); return Promise.resolve();
+    };
+    if (key) { status('wait', 'つないでいます'); addEventListener('load', join); }
+    else status('denied', '書き込みキーがないURLです（点を入れても配信に出ません）');
+  }
 })();
 </script>
 <script src="setlog.js?v=202612212208"></script>
@@ -703,7 +774,7 @@ function buildApp() {
       <img src="icon.png" alt="もるまさ"/>
       <div>
         <h1>もるまさスコア</h1>
-        <p>${window.ROOM ? `ルーム：${escHtml(window.ROOM)}` : 'モルック スコア管理 &amp; ライブ配信'}</p>
+        <p>${window.ROOM_LIVE ? `もるまさLive：<span id="room-stat">${escHtml(window.ROOM_STAT || '')}</span>` : window.ROOM ? `ルーム：${escHtml(window.ROOM)}` : 'モルック スコア管理 &amp; ライブ配信'}</p>
       </div>
       ${isLive ? '<span class="live-badge">● LIVE</span>' : ''}
     </div>
@@ -1630,7 +1701,7 @@ function buildHistoryTab() {
 
 // ─── OBSオーバーレイ情報 ─────────────────────────────────────────
 function buildOverlayInfo() {
-  const overlayUrl = location.origin + location.pathname.replace('index.html','') + 'overlay.html' + (window.ROOM ? '?room=' + window.ROOM : '');
+  const overlayUrl = location.origin + location.pathname.replace('index.html','') + 'overlay.html' + (window.ROOM_LIVE ? '?live=' + window.ROOM : window.ROOM ? '?room=' + window.ROOM : '');
   return `
     <div class="overlay-box">
       <div style="font-weight:700;margin-bottom:4px;">📺 OBSオーバーレイ</div>

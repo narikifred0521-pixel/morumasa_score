@@ -448,8 +448,9 @@ body.hl-active .overlay { opacity: 0; }
 // チーム1=オレンジ、チーム2=青、〃3以降はバランスよく
 const TEAM_COLORS = ['#FF5500','#2B9DC8','#9B59B6','#27AE60','#E67E22','#E74C3C'];
 const STORAGE_KEY = 'molkky_live_state';
-// ルーム名（?room=名前）があれば、その部屋の点だけを映す。もるまさLive は ?room=live
-const ROOM = (new URLSearchParams(location.search).get('room') || '').replace(/[^\w-]/g, '');
+// ルーム名（?room=名前）があれば、その部屋の点だけを映す。もるまさLive は ?live=ルーム（本人の端末だけが書ける置き場）
+const LIVE_ROOM = (new URLSearchParams(location.search).get('live') || '').replace(/[^a-z0-9]/g, '');
+const ROOM = LIVE_ROOM || (new URLSearchParams(location.search).get('room') || '').replace(/[^\w-]/g, '');
 let lastStateStr = null;
 
 function getState() {
@@ -1125,7 +1126,7 @@ const firebaseConfig = {
   databaseURL: 'https://morumasa-score-4818b-default-rtdb.asia-southeast1.firebasedatabase.app'
 };
 firebase.initializeApp(firebaseConfig);
-firebase.database().ref(ROOM ? 'mosuke_overlay/morumasa_' + ROOM + '/game' : 'game').on('value', (snapshot) => {
+firebase.database().ref(LIVE_ROOM ? 'live_rooms/' + LIVE_ROOM + '/game' : ROOM ? 'mosuke_overlay/morumasa_' + ROOM + '/game' : 'game').on('value', (snapshot) => {
   const data = snapshot.val();
   if (data) {
     const s = JSON.stringify(data);
