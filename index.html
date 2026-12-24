@@ -35,7 +35,12 @@
   // 最初に開いた端末（アプリ）が key を決める。守りはサーバー側のルール（morumasa_live/公開候補/firebase_rules_新しい.json）
   function liveRoom(app) {
     const id = new URLSearchParams(location.search).get('live').replace(/[^a-z0-9]/g, '');
-    const key = (new URLSearchParams(location.hash.slice(1)).get('key') || '').replace(/[^a-z0-9]/g, '');
+    const opt = new URLSearchParams(location.hash.slice(1));
+    const key = (opt.get('key') || '').replace(/[^a-z0-9]/g, '');
+    window.TEAM_DEFAULTS = [opt.get('me') || 'チーム1', opt.get('op') || '相手'];   // 名前を空のまま始めたとき。アプリの設定で変えられる
+    window.IS_OWNER = opt.get('own') === '1';   // もるまさ本人のアプリだけ付く
+    // 本人以外は、セットの記録を送らない（すぐ下で読む setlog.js の window.SetLog = … を効かなくする）
+    if (!window.IS_OWNER) Object.defineProperty(window, 'SetLog', { value: null, writable: false });
     window.ROOM = id; window.ROOM_LIVE = true;
     let db = null, uid = null, joined = false, busy = false, denied = 0, has = false, pending = null;
     const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.morumasaLive;
@@ -333,10 +338,16 @@ function loadState() {
 // ═══════════════════════════════════════════════════════════════
 // ゲームロジック
 // ═══════════════════════════════════════════════════════════════
+// 名前を空のまま始めたときの名前
+function teamDefault(i) {
+  const d = window.TEAM_DEFAULTS || ['もるまさ', '相手'];
+  return i < 2 ? d[i] : i === 2 ? '相手２' : `相手${i + 1}`;
+}
+
 function initTeams(names, keepSetStats) {
   return names.map((name, i) => ({
     id: i,
-    name: name || (i === 0 ? 'もるまさ' : i === 1 ? '相手' : i === 2 ? '相手２' : `相手${i + 1}`),
+    name: name || teamDefault(i),
     colorIdx: i, // 固有カラーインデックス（常に初期位置で固定）
     score: 0,
     missStreak: 0,
@@ -577,7 +588,7 @@ function startGame() {
   const names = [];
   for (let i = 0; i < S.settings.teamCount; i++) {
     const el = document.getElementById(`team-name-${i}`);
-        names.push(el ? el.value.trim() : (i === 0 ? 'もるまさ' : i === 1 ? '相手' : i === 2 ? '相手２' : `相手${i + 1}`));
+        names.push(el ? el.value.trim() : teamDefault(i));
   }
   const gname = document.getElementById('game-name');
   S.settings.gameName = gname ? gname.value.trim() : '';
@@ -820,7 +831,7 @@ function buildSetup() {
     teamInputs += `
       <div class="team-row">
         <div class="team-color" style="background:${COLORS[ci % COLORS.length]};"></div>
-        <input type="text" id="team-name-${i}" placeholder="${i === 0 ? 'もるまさ' : i === 1 ? '相手' : i === 2 ? '相手２' : '相手' + (i + 1)}" value="${escHtml(prevName)}" maxlength="20"/>
+        <input type="text" id="team-name-${i}" placeholder="${escHtml(teamDefault(i))}" value="${escHtml(prevName)}" maxlength="20"/>
       </div>`;
     if (i < tc - 1) {
       teamInputs += `
@@ -1758,6 +1769,7 @@ let _schedule = null;     // null=読み込み中 | [] | [{id,start,tournament,r
 let _scheduleError = '';
 
 function loadSchedule() {
+  if (window.ROOM_LIVE && !window.IS_OWNER) { _schedule = []; return; }   // 予約枠はもるまさ本人の配信予定なので、ほかの人のアプリには出さない
   fetch('schedule.json?t=' + Date.now(), { cache: 'no-store' })
     .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(data => { _schedule = (data && data.slots) || []; _scheduleError = ''; })
