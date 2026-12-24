@@ -16,7 +16,7 @@ body {
 
 /* ─── 全画面レイアウト（既定）: 1920×1080 の舞台にスコアを置き、ブラウザソースの大きさに合わせて拡大縮小 ───
    OBS はブラウザソースを 1920×1080 で全画面に置くだけ。位置は ?pos=tr|tl|br|bl（既定 tr=右上）、大きさは ?size=1.5（倍率）
-   以前の「カードだけ」の表示に戻すときは ?layout=card */
+   縦動画は ?tate=1（1080×1920。上の真ん中に大きめに出す）。以前の「カードだけ」の表示に戻すときは ?layout=card */
 body.stage-mode { width: 100vw; height: 100vh; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
 body.stage-mode .overlay { position: absolute; min-width: 0; padding: 0; width: 330px; }
@@ -24,6 +24,7 @@ body.stage-mode .overlay { position: absolute; min-width: 0; padding: 0; width: 
 body.stage-mode .pop { position: absolute; }
 body.stage-mode .pop-num { font-size: 240px; }
 body.stage-mode .pop-sub { font-size: 44px; }
+body.tate .pop-sub { white-space: normal; width: max-content; max-width: 980px; text-align: center; line-height: 1.25; border-radius: 40px; }
 
 /* ─── ゲームタイトルバー (A: オレンジ縦線+白背景) ─── */
 .game-title-bar {
@@ -798,19 +799,25 @@ function esc(s) {
   }
   document.body.classList.add('stage-mode');
   const ov = document.getElementById('overlay');
-  const margin = 32;
-  const pos = q.get('pos') || 'tr';
-  const size = parseFloat(q.get('size')) || 1.5;
+  const tate = q.get('tate') === '1';
+  const W = tate ? 1080 : 1920, H = tate ? 1920 : 1080;
+  document.body.classList.toggle('tate', tate);
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  const margin = 32, marginY = tate ? 170 : margin;   // 縦は上下に YouTube の表示が重なるので空ける
+  const pos = q.get('pos') || (tate ? 'tc' : 'tr');   // c = 左右の真ん中
+  const size = parseFloat(q.get('size')) || (tate ? 2 : 1.5);
   if (q.get('w')) ov.style.width = (parseInt(q.get('w'), 10) / size) + 'px';
   ov.style.transform = `scale(${size})`;
-  ov.style.transformOrigin = `${pos.includes('l') ? 'left' : 'right'} ${pos.includes('b') ? 'bottom' : 'top'}`;
-  ov.style[pos.includes('b') ? 'bottom' : 'top'] = margin + 'px';
-  ov.style[pos.includes('l') ? 'left' : 'right'] = margin + 'px';
+  const side = pos.includes('c') ? 'center' : pos.includes('l') ? 'left' : 'right';
+  ov.style.transformOrigin = `${side} ${pos.includes('b') ? 'bottom' : 'top'}`;
+  ov.style[pos.includes('b') ? 'bottom' : 'top'] = marginY + 'px';
+  if (side === 'center') { ov.style.left = '50%'; ov.style.marginLeft = -(parseFloat(ov.style.width) || 330) / 2 + 'px'; }
+  else ov.style[side] = margin + 'px';
   const fit = () => {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const k = Math.min(innerWidth / W, innerHeight / H);
     stage.style.transform = `scale(${k})`;
-    stage.style.left = ((innerWidth - 1920 * k) / 2) + 'px';
-    stage.style.top = ((innerHeight - 1080 * k) / 2) + 'px';
+    stage.style.left = ((innerWidth - W * k) / 2) + 'px';
+    stage.style.top = ((innerHeight - H * k) / 2) + 'px';
   };
   addEventListener('resize', fit);
   fit();
