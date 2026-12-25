@@ -15,7 +15,7 @@ body {
 .overlay { padding: 10px; min-width: 300px; }
 
 /* ─── 全画面レイアウト（既定）: 1920×1080 の舞台にスコアを置き、ブラウザソースの大きさに合わせて拡大縮小 ───
-   OBS はブラウザソースを 1920×1080 で全画面に置くだけ。位置は ?pos=tr|tl|br|bl（既定 tr=右上）、大きさは ?size=1.5（倍率）
+   OBS はブラウザソースを 1920×1080 で全画面に置くだけ。位置は ?pos=tr|tl|br|bl（既定 br=右下）、大きさは ?size=1.5（倍率）
    縦動画は ?tate=1（1080×1920。上の真ん中に大きめに出す）。以前の「カードだけ」の表示に戻すときは ?layout=card */
 body.stage-mode { width: 100vw; height: 100vh; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
@@ -357,7 +357,7 @@ body.stage-mode .pop.win .pop-sub { font-size: 54px; }
 }
 body.stage-mode .hl { position: absolute; width: 860px; }
 .hl.show { opacity: 1; }
-/* 紙芝居中は右上のスコアを隠す */
+/* 紙芝居中はスコアを隠す */
 .overlay { transition: opacity 0.4s ease; }
 body.hl-active .overlay { opacity: 0; }
 .hl-head { color: #fff; padding: 18px 30px; display: flex; align-items: baseline; gap: 18px; }
@@ -804,7 +804,7 @@ function esc(s) {
   document.body.classList.toggle('tate', tate);
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
   const margin = 32, marginY = tate ? 170 : margin;   // 縦は上下に YouTube の表示が重なるので空ける
-  const pos = q.get('pos') || (tate ? 'tc' : 'tr');   // c = 左右の真ん中
+  const pos = q.get('pos') || (tate ? 'tc' : 'br');   // c = 左右の真ん中
   const size = parseFloat(q.get('size')) || (tate ? 2 : 1.5);
   if (q.get('w')) ov.style.width = (parseInt(q.get('w'), 10) / size) + 'px';
   ov.style.transform = `scale(${size})`;
