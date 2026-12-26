@@ -361,8 +361,8 @@ body.stage-mode .hl { position: absolute; width: 860px; }
 .overlay { transition: opacity 0.4s ease; }
 body.hl-active .overlay { opacity: 0; }
 .hl-head { color: #fff; padding: 18px 30px; display: flex; align-items: baseline; gap: 18px; }
-.hl-set { font-size: 26px; font-weight: 800; opacity: 0.9; letter-spacing: 0.04em; }
-.hl-title { font-size: 40px; font-weight: 900; letter-spacing: 0.02em; }
+.hl-set { font-size: 26px; font-weight: 800; opacity: 0.9; letter-spacing: 0.04em; white-space: nowrap; flex-shrink: 0; }
+.hl-title { font-size: 40px; font-weight: 900; letter-spacing: 0.02em; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hl-meta { margin-left: auto; font-size: 24px; font-weight: 800; opacity: 0.9; white-space: nowrap; }
 .hl table { width: 100%; border-collapse: collapse; }
 .hl th { font-size: 20px; font-weight: 800; color: #8A96A3; padding: 14px 18px 6px; text-align: center; }
@@ -455,7 +455,7 @@ body.hl-active .overlay { opacity: 0; }
 <!-- Firebase SDK (compat版) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-<script src="winprob.js?v=202612262159"></script>
+<script src="winprob.js?v=202612262227"></script>
 <script>
 // チーム1=オレンジ、チーム2=青、〃3以降はバランスよく
 const TEAM_COLORS = ['#FF5500','#2B9DC8','#9B59B6','#27AE60','#E67E22','#E74C3C'];
@@ -967,6 +967,9 @@ function showSetWin(state) {
   const { head, slides } = buildSetSlides(state, sr, color, gameOver);
   const t0 = POP_ENABLED ? 2500 : 0, flowAt = slides.findIndex(h => h.includes('wf-line')), FLOW_EXTRA = 2300;
   hl.innerHTML = head + '<div class="hl-body" id="hlBody"></div>';
+  // 長いチーム名でも見出しを1行に収める（40pxから22pxまで縮め、それでも入らなければ「…」）
+  const ttl = hl.querySelector('.hl-title');
+  for (let px = 40; px > 22 && ttl.scrollWidth > ttl.clientWidth; ) ttl.style.fontSize = --px + 'px';
   const body = () => document.getElementById('hlBody');
   slides.forEach((html, k) => {
     hlTimers.push(setTimeout(() => {
