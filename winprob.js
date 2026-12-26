@@ -10,6 +10,7 @@
     return aThrows ? at(a.score, b.score, a.missStreak || 0, b.missStreak || 0)
                    : 1 - at(b.score, a.score, b.missStreak || 0, a.missStreak || 0);
   }
+  window.wpSetProb = setProb;
   // Nセット先取の試合に勝つ確率（先攻は1セットごとに交代）
   function matchProb(state, pSet) {
     const N = state.regN, [t0, t1] = state.teams, z = { score: 0, missStreak: 0 };
@@ -28,5 +29,89 @@
     let p = setProb(a, b, state.currentTeamIdx === 0), kind = 'セット';
     if (opt.match && state.regMode === 'first') { p = matchProb(state, p); kind = '試合'; }
     return { p, kind };
+  };
+})();
+// ===== ここから export3.py が付け足す部分（3チーム以上の勝率と、セットの勝率の流れ）=====
+(function () {
+  const P = {"free":[[0.0483,0.0006,0.03161,0.01356,0.01191,0.01615,0.04048,0.06915,0.12254,0.14222,0.09895,0.15899,0.24554],[0.16077,4e-05,0.04859,0.02047,0.01543,0.03336,0.07594,0.08998,0.14942,0.14902,0.06381,0.0969,0.09626],[0.18384,0.00323,0.06733,0.02441,0.02724,0.06581,0.07948,0.08816,0.09942,0.10156,0.0685,0.09614,0.09489],[0.16754,0.00812,0.0923,0.04687,0.04802,0.08102,0.07777,0.09566,0.08479,0.07403,0.06625,0.07892,0.07872]],"fin":[[0.46667,0.27454,0.18618],[0.59056,0.16768,0.12717],[0.56113,0.15521,0.07284],[0.52355,0.19046,0.05519],[0.48582,0.25122,0.03051],[0.44364,0.27497,0.03207],[0.41949,0.26526,0.02404],[0.40006,0.25685,0.02063],[0.40481,0.24128,0.00863],[0.37046,0.21898,0.0033],[0.35518,0.21285,0.00286],[0.34099,0.206,0.00138]],"mul":[1.26289,0.6026,1.44334,0.75672]};
+  const band = x => x === 0 ? 0 : x <= 13 ? 1 : x <= 25 ? 2 : 3;
+  // x点・連続ミスsの人の次の1投 → 行き先（-1=ミス）と、その確率の積み上げ。model.py の dist() と同じ計算
+  function dist(x, s) {
+    const o = [], mul = s ? P.mul[(x >= 38 ? 2 : 0) + s - 1] : 1;
+    if (x < 38) {
+      const f = P.free[band(x)], m = Math.min(.8, f[0] * mul);
+      o.push([-1, m]); for (let i = 1; i <= 12; i++) o.push([x + i, f[i] * (1 - m) / (1 - f[0])]);
+    } else {
+      const need = 50 - x, q = P.fin[need - 1]; let hit = q[0], miss = q[1], over = q[2], under = Math.max(0, 1 - hit - miss - over);
+      const m2 = Math.min(.8, miss * mul), g = (1 - m2) / (1 - miss); hit *= g; over *= g; under *= g; miss = m2;
+      if (need === 12) { under += over; over = 0; }
+      const w = P.free[3].slice(1, need), t = w.reduce((a, b) => a + b, 0);
+      if (!t) miss += under;
+      o.push([50, hit], [-1, miss], [25, over]); if (t) w.forEach((v, i) => o.push([x + i + 1, under * v / t]));
+    }
+    let c = 0; o.sort((a, b) => b[1] - a[1]); return o.map(([d, p]) => [d, c += p]);
+  }
+  const D = []; for (let x = 0; x < 50; x++) for (let s = 0; s < 3; s++) D.push(dist(x, s));
+  // 残りを何回も最後まで試合させて、勝った割合を数える。乱数の種は固定（同じ場面なら必ず同じ数字）
+  // 失格で2チームになったら、2チーム用の表の答えを使う
+  function simulate(ts, cur, n) {
+    const k = ts.length, win = new Array(k).fill(0); let r = 20261226;
+    const rnd = () => { r = r + 0x6D2B79F5 | 0; let t = Math.imul(r ^ r >>> 15, 1 | r); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const x = new Array(k), m = new Array(k), out = new Array(k);
+    for (let g = 0; g < n; g++) {
+      let live = 0, c = cur;
+      for (let i = 0; i < k; i++) { x[i] = ts[i].score; m[i] = ts[i].missStreak || 0; out[i] = !!ts[i].isEliminated; if (!out[i]) live++; }
+      for (;;) {
+        while (out[c]) c = (c + 1) % k;
+        if (live === 1) { win[c]++; break; }
+        if (live === 2) {
+          let e = (c + 1) % k; while (out[e]) e = (e + 1) % k;
+          const p = wpSetProb({ score: x[c], missStreak: m[c] }, { score: x[e], missStreak: m[e] }, true); win[c] += p; win[e] += 1 - p; break;
+        }
+        const d = D[x[c] * 3 + m[c]], u = rnd(); let j = 0; while (j < d.length - 1 && u >= d[j][1]) j++;
+        const to = d[j][0];
+        if (to === 50) { win[c]++; break; }
+        if (to < 0) { if (++m[c] >= 3) { out[c] = true; live--; } } else { x[c] = to; m[c] = 0; }
+        c = (c + 1) % k;
+      }
+    }
+    return win.map(v => v / n);
+  }
+  let memo = {};
+  // ts=[{score, missStreak, isEliminated}]（投げる順）、cur=次に投げる人 → それぞれがこのセットを取る確率
+  window.wpSetProbs = function (ts, cur, n) {
+    const live = ts.map((t, i) => i).filter(i => !ts[i].isEliminated), res = ts.map(() => 0);
+    if (!live.length) return null;
+    const done = live.find(i => ts[i].score >= 50); if (done !== undefined) { res[done] = 1; return res; }
+    if (live.length === 1) { res[live[0]] = 1; return res; }
+    while (ts[cur].isEliminated) cur = (cur + 1) % ts.length;
+    if (live.length === 2) { const e = live.find(i => i !== cur), p = wpSetProb(ts[cur], ts[e], true); res[cur] = p; res[e] = 1 - p; return res; }
+    const key = cur + '|' + n + '|' + ts.map(t => [t.score, t.missStreak || 0, t.isEliminated ? 1 : 0]).join('/');
+    if (Object.keys(memo).length > 400) memo = {};
+    return memo[key] || (memo[key] = simulate(ts, cur, n || 20000));
+  };
+  // 配信用の状態 → 3チーム以上の、それぞれの勝率。出せない試合は null
+  window.winProbMulti = function (state) {
+    const T = state && state.teams || [];
+    if (!state || state.phase !== 'playing' || T.length < 3 || (state.targetScore || 50) !== 50 || (state.maxMiss || 3) !== 3) return null;
+    return wpSetProbs(T, state.currentTeamIdx || 0);
+  };
+  // 終わったセットの scores（投げる順）→ 1投ごとの勝率の流れ。並びが合わない記録は null
+  window.winProbFlow = function (scores, winnerId, target, maxMiss) {
+    const k = (scores || []).length, wi = (scores || []).findIndex(s => s.teamId === winnerId);
+    if (k < 2 || wi < 0 || (target || 50) !== 50 || (maxMiss || 3) !== 3) return null;
+    const t = scores.map(() => ({ score: 0, missStreak: 0, isEliminated: false })), used = scores.map(() => 0);
+    const total = scores.reduce((n, s) => n + (s.throws || []).length, 0), n = k > 2 ? 8000 : 0;
+    const flow = [{ p: wpSetProbs(t, 0, n) }]; let c = 0;
+    for (let i = 0; i < total; i++) {
+      while (t[c].isEliminated) c = (c + 1) % k;
+      const h = scores[c].throws[used[c]++]; if (!h) return null;          // 投げる順が崩れている
+      const x = t[c], from = x.score;
+      if (!h.points) { if (++x.missStreak >= 3) { x.isEliminated = true; x.score = 0; } }
+      else { x.missStreak = 0; x.score = from + h.points > 50 ? 25 : from + h.points; }
+      const by = c; c = (c + 1) % k;
+      flow.push({ by, points: h.points, burst: from + h.points > 50, from, out: x.isEliminated, p: wpSetProbs(t, c, n) });
+    }
+    return flow[total].p && flow[total].p[wi] === 1 ? { flow, win: wi } : null;
   };
 })();
