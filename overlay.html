@@ -436,8 +436,6 @@ body.hl-active .overlay { opacity: 0; }
 .wp.multi .wp-top { gap: 10px; }
 .wp-num em { font-style: normal; font-size: 12px; font-weight: 800; margin-right: 4px; display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: baseline; }
 /* ─── ハイライトの勝率グラフ ─── */
-.hl-key { font-size: 28px; font-weight: 800; color: #14191F; padding: 2px 30px 20px; }
-.hl-key b { font-weight: 900; }
 .wf-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: wfDraw 2.4s .35s cubic-bezier(.4,0,.4,1) forwards; }
 .wf-area { opacity: 0; animation: wfIn .7s 2.4s forwards; }
 .wf-late { opacity: 0; animation: wfIn .4s 2.8s forwards; }
@@ -455,7 +453,7 @@ body.hl-active .overlay { opacity: 0; }
 <!-- Firebase SDK (compat版) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-<script src="winprob.js?v=202612262227"></script>
+<script src="winprob.js?v=202612271015"></script>
 <script>
 // チーム1=オレンジ、チーム2=青、〃3以降はバランスよく
 const TEAM_COLORS = ['#FF5500','#2B9DC8','#9B59B6','#27AE60','#E67E22','#E74C3C'];
@@ -573,13 +571,9 @@ function buildWinFlow(state, sr, series) {
   const W = 820, H = 300, L = 62, R = two ? 30 : 34, T = 22, B = 34;
   const x = i => L + (W - L - R) * i / n, y = p => T + (H - T - B) * (1 - p);
   const path = k => flow.map((f, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(f.p[k]).toFixed(1)}`).join(' ');
-  // 勝った側へいちばん大きく動いた1投（上がりの1投は除く）
-  let key = 0, best = 0;
-  for (let i = 1; i < n; i++) { const d = flow[i].p[win] - flow[i - 1].p[win]; if (d > best) { best = d; key = i; } }
-  const pc = v => Math.min(99, Math.max(1, Math.round(v * 100)));
   const grid = [0, .5, 1].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === .5 && two ? '#AEB8C3' : '#E3E8EE'}" stroke-width="2"/>
     <text x="${L - 10}" y="${y(v) + 6}" font-size="18" fill="#8A96A3" text-anchor="end">${v * 100}%</text>`).join('');
-  let body = '', note = '';
+  let body = '';
   if (two) {
     const l = series[1 - win], area = `${path(win)} L${x(n)},${y(.5)} L${x(0)},${y(.5)} Z`;
     const g = a => `<linearGradient id="${a}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${H - B}"><stop offset="50%" stop-color="${w.color}"/><stop offset="50%" stop-color="${l.color}"/></linearGradient>`;
@@ -592,20 +586,11 @@ function buildWinFlow(state, sr, series) {
     body = order.map(k => { const o = flow.findIndex(f => f.by === k && f.out), pts = o > 0 ? flow.slice(0, o + 1) : flow;
       return `<path class="wf-line" pathLength="1" d="${pts.map((f, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(f.p[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${series[k].color}" stroke-width="${k === win ? 7 : 4}" stroke-linejoin="round" stroke-linecap="round"/>`; }).join('');
   }
-  if (key && best >= .08) {
-    const f = flow[key], a = flow[key - 1].p[win], b = f.p[win], s = series[f.by];
-    const what = f.out ? '3ミス失格' : !f.points ? 'ミス' : f.burst ? 'オーバー' : `${f.points}点`;
-    body += `<g class="wf-late"><circle cx="${x(key)}" cy="${y(b)}" r="11" fill="#fff" stroke="#14191F" stroke-width="4"/></g>`;
-    note = `○ 流れを変えた1投　<b style="color:${s.color}">${esc(s.name)}</b>の<b>${what}</b>　<span style="display:inline-block">${esc(w.name)} ${pc(a)}% → <b>${pc(b)}%</b></span>`;
-  }
-  const low = Math.min(...flow.slice(0, n).map(f => f.p[win]));
-  if (low < 1 / series.length * .7 && low > 0) note += `${note ? '<br>' : ''}いちばん低い時は<b>${pc(low)}%</b>からの逆転`;
   const step = n > 40 ? 10 : n > 14 ? 5 : 2;
   const xs = Array.from({ length: n }, (_, i) => i + 1).filter(i => i % step === 0).map(i => `<text x="${x(i)}" y="${H - 8}" font-size="18" fill="#8A96A3" text-anchor="middle">${i}</text>`).join('');
   const legend = two ? '' : `　${series.map(s => `<span style="color:${s.color}">● ${esc(s.name)}</span>`).join('　')}`;
   return `<div class="hl-cap">勝率の流れ${legend}</div><div class="hl-chart" style="border-top:0"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-    ${grid}${body}<circle class="wf-late" cx="${x(n)}" cy="${y(1)}" r="10" fill="${w.color}"/>${xs}<text x="${L}" y="${H - 8}" font-size="15" fill="#8A96A3" text-anchor="middle">投目</text></svg></div>
-    ${note ? `<div class="hl-key wf-late">${note}</div>` : ''}`;
+    ${grid}${body}<circle class="wf-late" cx="${x(n)}" cy="${y(1)}" r="10" fill="${w.color}"/>${xs}<text x="${L}" y="${H - 8}" font-size="15" fill="#8A96A3" text-anchor="middle">投目</text></svg></div>`;
 }
 
 function buildTeamsGrid(state) {
